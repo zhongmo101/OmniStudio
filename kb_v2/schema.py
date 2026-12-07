@@ -6,7 +6,7 @@ import sqlite3
 from pathlib import Path
 
 import os
-KB_ROOT = Path(os.environ.get("OMNI_KB_ROOT", str(Path.home() / "知识库"))
+KB_ROOT = Path(os.environ.get("OMNI_KB_ROOT", str(Path.home() / "知识库")))
 DB_DIR = KB_ROOT / "数据库"
 V2_ROOT = KB_ROOT / "kb_v2"
 CORPUS_DB = V2_ROOT / "kb_corpus.db"

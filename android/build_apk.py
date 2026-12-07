@@ -14,14 +14,14 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent
-SDK = Path(os.environ.get("ANDROID_HOME", str(Path.home() / "Android/Sdk"))
+SDK = Path(os.environ.get("ANDROID_HOME", str(Path.home() / "Android/Sdk")))
 BT = SDK / "build-tools" / "36.0.0"
 PLATFORM_JAR = SDK / "platforms" / "android-35" / "android.jar"
 
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
 KEYSTORE = ROOT / "omnistudio.keystore"
-API_KEY_FILE = Path(os.environ.get("OMNI_API_KEY_FILE", str(Path.home() / "model_hub/api_key.txt"))
+API_KEY_FILE = Path(os.environ.get("OMNI_API_KEY_FILE", str(Path.home() / "model_hub/api_key.txt")))
 OUT_APK = DIST / "OmniStudio-v3.3.apk"
 COPY_APK = DIST / "OmniStudio-latest.apk"
 
