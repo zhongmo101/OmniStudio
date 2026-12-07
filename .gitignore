@@ -1,0 +1,41 @@
+# Secrets & Keys (NEVER commit!)
+api_key.txt
+siliconflow_key.txt
+*.key
+*.pem
+*.keystore
+*.jks
+.env
+.env.*
+desktop_app.html
+
+# Databases, Vector Indices & Personal Corpus
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+kb_corpus*
+indices/
+parsed_docs/
+
+# Generated Outputs, Logs & Reports
+outputs/
+logs/
+reports/
+*.log
+
+# Android Build Artifacts & Prebuilt APKs (APKs may embed local API keys)
+android/build/
+android/dist/
+*.apk
+*.aab
+
+# Python / OS / Editor
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.DS_Store
+Thumbs.db
