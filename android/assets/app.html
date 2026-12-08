@@ -886,7 +886,7 @@ pre.console {
       <div class="page-inner">
         <div>
           <h1 class="page-h1">AI 生图工作室</h1>
-          <p class="page-sub">统一调度 ComfyUI 与 sd.cpp 全部 8 款主力模型 · 8G 显存自动互斥释放</p>
+          <p class="page-sub">精选融合 NoctQ V4 电影写实、Qwen-Image 2.1 中文海报、Anima 二次元与云端 Kolors · 8G 显存自动互斥释放</p>
         </div>
 
         <div class="img-layout">
@@ -906,12 +906,12 @@ pre.console {
             <div>
               <div style="font-size:12px;font-weight:600;color:var(--text-2)">王牌赛道预设</div>
               <div class="preset-pills">
-                <button class="btn-pill" onclick="imgPreset('img/qwen21-int8-turbo8','一张精致高级日系游戏宣传海报，画面中央是白发红瞳哥特少女，上方清晰烫金楷体大字“月下誓约”，构图华丽对称，大师级插画')">中文海报 #1</button>
-                <button class="btn-pill" onclick="imgPreset('img/krea2-turbo-snofs','Authentic 35mm Kodak Portra 400 candid portrait photograph by a sunlit Parisian cafe window, golden light, natural skin pores')">柯达胶片 #1</button>
-                <button class="btn-pill" onclick="imgPreset('img/anima-aesthetic','masterpiece, best quality, newest, absurdres, 1girl, solo, elaina, witch hat, sunlit antique magic library, Makoto Shinkai lighting')">Pixiv 厚涂</button>
-                <button class="btn-pill" onclick="imgPreset('img/anima-turbo','masterpiece, best quality, 1girl, solo, elaina, sitting on flying broom above golden sunset clouds, dynamic anime key visual')">15s 抽卡</button>
-                <button class="btn-pill" onclick="imgPreset('img/kromoss-dmd2','Classical baroque oil painting portrait of an elegant silver-haired woman in burgundy velvet gown, warm candlelight')">巴洛克油画</button>
-                <button class="btn-pill" onclick="imgPreset('img/flux3-klein','Neon-lit rainy Tokyo alleyway at midnight, transparent raincoat, glowing neon sign reading CYBER CAFE 2026, Leica 50mm')">赛博霓虹</button>
+                <button class="btn-pill" onclick="imgPreset('img/noctq-v4','Japanese youth cinema 35mm film still in the style of Shunji Iwai, radiant 19-year-old East Asian girl with natural wispy bangs looking back with gentle smile by Kamakura seaside railway at golden sunset, Fujifilm Eterna 250D, 50mm f/1.4')">电影写实 #1</button>
+                <button class="btn-pill" onclick="imgPreset('img/qwen21-int8-turbo8','一张精致高级东方水墨宣传海报，雪山红梅与古风少女剪影，上方清晰烫金楷体大字“山海雅集”，构图大气，大师级插画')">中文海报 #1</button>
+                <button class="btn-pill" onclick="imgPreset('img/qwen21-q5-omni','一张极致精细的奇幻厚涂大师插画，灰之魔女伊蕾娜骑着魔法扫帚掠过月夜欧式古城上空，长银灰发飞舞，上方清晰烫金行楷大字“星夜漫游”，映画级华丽光影')">厚涂星夜</button>
+                <button class="btn-pill" onclick="imgPreset('img/anima-aesthetic','masterpiece, best quality, exquisite Pixiv anime illustration of Elaina from Majo no Tabitabi, canonical modest witch outfit, riding wooden broomstick above golden sunset clouds and castle, sfw')">Pixiv 厚涂</button>
+                <button class="btn-pill" onclick="imgPreset('img/anima-turbo','masterpiece, best quality, vibrant anime light novel cover of Elaina standing in a sunlit flower meadow with blue sky and European windmill village, sfw')">15s 抽卡</button>
+                <button class="btn-pill" onclick="imgPreset('sf-img/Kwai-Kolors/Kolors','月下古风红梅雪山，精致国画水墨海报质感，构图大气，大师级光影')">云端 5s 免费</button>
               </div>
             </div>
             <div class="field">
@@ -1332,17 +1332,12 @@ const MODEL_META_OVERRIDES = {
   "sf/Qwen/Qwen2.5-7B-Instruct":              { title: "硅基 · Qwen2.5-7B",        badge: "长期免费", group: "硅基流动 · 免费云端（零显存）", desc: "经典长期免费轻量模型，首字延迟极低", tags: ["官方免费", "极速", "零显存"], tone: "sage", icon: "spark" },
   "sf/tencent/Hunyuan-MT-7B":                 { title: "硅基 · 混元翻译 MT-7B",    badge: "免费翻译", group: "硅基流动 · 免费云端（零显存）", desc: "腾讯混元专精多语言高质量互译（零显存）", tags: ["免费翻译", "多语言", "零显存"], tone: "slate", icon: "globe" },
 
-  "img/qwen21-int8-turbo8":     { title: "Qwen-Image 2.1 · 8步旗舰",     badge: "总冠军 #1",  group: "中文海报与全能旗舰", desc: "生图总冠军 #1 · 中文烫金汉字零错字、海报与写实全能", tags: ["总冠军 #1", "中文汉字", "8步", "sd.cpp"], tone: "terra", icon: "art" },
-  "img/noctq-v4":               { title: "NoctQ V4 · 无审查写实旗舰",    badge: "新增旗舰",   group: "中文海报与全能旗舰", desc: "Noctaluna NoctQ V4 INT8 · 无审查电影光影与精细肤质写实旗舰", tags: ["新增旗舰", "无审查", "8步", "sd.cpp"], tone: "plum", icon: "art" },
-  "img/qwen21-q5-omni":         { title: "Qwen-Image 2.1 Q5 · Omni",    badge: "Omni 增强",  group: "中文海报与全能旗舰", desc: "Q5_K_M 轻量量化 + Omni LoRA v0.1 增强版，细节与构图更丰富", tags: ["Q5_K_M", "Omni LoRA", "8步", "sd.cpp"], tone: "terra", icon: "spark" },
-  "img/qwen21-int8-turbo4":     { title: "Qwen-Image 2.1 · 4步极速",     badge: "4步预览",    group: "中文海报与全能旗舰", desc: "4 步极速出图，适合快速验证构图、字效与多轮草图迭代", tags: ["极速草图", "中文汉字", "4步", "sd.cpp"], tone: "amber", icon: "spark" },
-  "img/krea2-turbo-snofs":      { title: "Krea-2 Turbo · 胶片写实",      badge: "写实 #1",    group: "摄影写实与艺术油画", desc: "柯达 35mm 胶片质感人像 #1 · 自然肤质与电影感布光", tags: ["摄影 #1", "8步", "ComfyUI"], tone: "sage",  icon: "cam" },
-  "img/flux3-klein-uncensored": { title: "FLUX.3 Klein · 无审查 Q8 编码", badge: "无审查版",   group: "摄影写实与艺术油画", desc: "FLUX.3 Klein AD-Q5_K + Uncensored 4B Q8_0 文本编码器，高精无审查写实", tags: ["AD-Q5_K", "无审查 TE", "16步", "ComfyUI"], tone: "plum", icon: "cam" },
-  "img/flux3-klein":            { title: "FLUX.3 Klein Q5 · 赛博霓虹",   badge: "升级 Q5_K",  group: "摄影写实与艺术油画", desc: "已升级 AD-Q5_K 高精度版 · 精准英文霓虹招牌渲染、赛博街景与写实光影", tags: ["AD-Q5_K", "英文招牌", "16步", "ComfyUI"], tone: "slate", icon: "cam" },
-  "img/kromoss-dmd2":           { title: "Kromoss DMD2 · 油画时尚",      badge: "油画",       group: "摄影写实与艺术油画", desc: "巴洛克古典油画、肖像质感与高定时装大片表现极佳", tags: ["油画艺术", "8步", "ComfyUI"], tone: "plum",  icon: "art" },
-  "img/moss-sft-4step":         { title: "MOSS-Image SFT · 4步写实",     badge: "4步写实",    group: "摄影写实与艺术油画", desc: "4 步高效写实人像与自然柔和光影，速度与真实感均衡", tags: ["4步写实", "自然光影", "ComfyUI"], tone: "slate", icon: "cam" },
-  "img/anima-aesthetic":        { title: "Anima Aesthetic v1.1",         badge: "二次元 #1",  group: "二次元与动漫插画",   desc: "Pixiv 厚涂二次元插画 #1 · 精细光影与构图美学", tags: ["二次元 #1", "24步", "ComfyUI"], tone: "terra", icon: "art" },
-  "img/anima-turbo":            { title: "Anima Turbo v1.2b",            badge: "15s 极速",   group: "二次元与动漫插画",   desc: "约 15~23 秒极速二次元抽卡，画风稳定适合批量灵感探索", tags: ["15s 抽卡", "8步", "ComfyUI"], tone: "amber", icon: "spark" },
+  "img/noctq-v4":               { title: "NoctQ V4 · 电影写实冠军",     badge: "写实 #1",    group: "电影写实与中文海报旗舰", desc: "实测 99.5 分总冠军 · 东亚胶片电影质感、黄金逆光与无审查全能 (65s)", tags: ["写实 #1", "无审查", "8步", "sd.cpp"], tone: "terra", icon: "cam" },
+  "img/qwen21-q5-omni":         { title: "Qwen-Image 2.1 Q5 · Omni",    badge: "厚涂旗舰",   group: "电影写实与中文海报旗舰", desc: "Q5_K_M + Omni LoRA 增强版，中文烫金大字零错字与电影厚涂构图极佳", tags: ["中文汉字", "Omni LoRA", "8步", "sd.cpp"], tone: "plum", icon: "art" },
+  "img/qwen21-int8-turbo8":     { title: "Qwen-Image 2.1 · 8步旗舰",     badge: "中文海报",   group: "电影写实与中文海报旗舰", desc: "中文水墨海报与写实全能旗舰，烫金楷体大字零错字", tags: ["中文汉字", "8步", "sd.cpp"], tone: "terra", icon: "art" },
+  "img/qwen21-int8-turbo4":     { title: "Qwen-Image 2.1 · 4步极速",     badge: "4步预览",    group: "电影写实与中文海报旗舰", desc: "4 步绘本与草图预览，约 53 秒快速验证构图与中文字效", tags: ["53s 预览", "中文汉字", "4步", "sd.cpp"], tone: "amber", icon: "spark" },
+  "img/anima-aesthetic":        { title: "Anima Aesthetic v1.1",         badge: "二次元 #1",  group: "二次元与动漫插画",       desc: "Pixiv 殿堂级厚涂二次元 #1 · 角色还原度与精细光影顶级 (55s)", tags: ["二次元 #1", "24步", "ComfyUI"], tone: "terra", icon: "art" },
+  "img/anima-turbo":            { title: "Anima Turbo v1.2b",            badge: "15s 极速",   group: "二次元与动漫插画",       desc: "约 15 秒极速二次元抽卡王，轻小说封面级画风稳定清晰", tags: ["15s 抽卡", "8步", "ComfyUI"], tone: "amber", icon: "spark" },
 
   "sf-img/Kwai-Kolors/Kolors":        { title: "硅基 · 快手可图 Kolors",   badge: "官方免费", group: "硅基流动 · 免费云端（零显存）", desc: "官方免费中文文生图模型，挂机刷库期间零显存过渡出图", tags: ["官方免费", "中文生图", "零显存"], tone: "sage", icon: "globe" }
 };
@@ -1956,9 +1951,8 @@ async function connectAll() {
       "sf/THUDM/GLM-4-9B-0414","sf/THUDM/GLM-Z1-9B-0414","sf/Qwen/Qwen2.5-7B-Instruct","sf/tencent/Hunyuan-MT-7B"
     ];
     const imgOrder = [
-      "img/qwen21-int8-turbo8","img/noctq-v4","img/qwen21-q5-omni","img/qwen21-int8-turbo4",
-      "img/krea2-turbo-snofs","img/flux3-klein-uncensored","img/flux3-klein","img/kromoss-dmd2",
-      "img/moss-sft-4step","img/anima-aesthetic","img/anima-turbo",
+      "img/noctq-v4","img/qwen21-q5-omni","img/qwen21-int8-turbo8","img/qwen21-int8-turbo4",
+      "img/anima-aesthetic","img/anima-turbo",
       "sf-img/Kwai-Kolors/Kolors"
     ];
     const sortBy = (arr, order) => arr.sort((a, b) => {
@@ -2040,7 +2034,7 @@ async function genImage() {
   const st = document.getElementById("imgStatus");
   btn.disabled = true;
   const tStart = Date.now();
-  const estMap = { "img/anima-turbo": 22, "img/anima-aesthetic": 35, "img/flux3-klein": 55, "img/flux3-klein-uncensored": 85, "img/qwen21-int8-turbo4": 45, "img/qwen21-int8-turbo8": 60, "img/noctq-v4": 60, "img/qwen21-q5-omni": 60, "img/krea2-turbo-snofs": 80, "img/kromoss-dmd2": 95, "img/moss-sft-4step": 95, "sf-img/Kwai-Kolors/Kolors": 12 };
+  const estMap = { "img/anima-turbo": 18, "img/anima-aesthetic": 55, "img/qwen21-int8-turbo4": 53, "img/qwen21-int8-turbo8": 66, "img/noctq-v4": 65, "img/qwen21-q5-omni": 79, "sf-img/Kwai-Kolors/Kolors": 7 };
   let curEst = estMap[model] || 45;
   let curPct = 6;
   let curStage = "正在连接引擎与调度显存...";

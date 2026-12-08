@@ -81,39 +81,96 @@ class VectorIndexCache:
         self.default_model: Optional[str] = None
         self.reload()
 
-    def reload(self):
-        self.loaded.clear()
-        if not INDICES_DIR.exists():
-            return
-        for dbp in sorted(INDICES_DIR.glob("*.db")):
-            conn = sqlite3.connect(f"file:{dbp}?mode=ro", uri=True)
-            meta = dict(conn.execute("SELECT k, v FROM index_meta").fetchall())
-            dim = int(meta.get("dim", "1024"))
-            model_id = meta.get("model_id", dbp.stem)
-            rows = conn.execute("SELECT chunk_id, source_scope, vec_f16 FROM chunk_vectors ORDER BY chunk_id").fetchall()
+    def _build_or_open_mmap(self, dbp: Path, model_id: str, dim: int):
+        conn = sqlite3.connect(f"file:{dbp}?mode=ro", uri=True)
+        meta = dict(conn.execute("SELECT k, v FROM index_meta").fetchall())
+        total = int(conn.execute("SELECT COUNT(*) FROM chunk_vectors").fetchone()[0])
+        if total == 0:
             conn.close()
-            if not rows:
-                continue
-            chunk_ids = np.array([r[0] for r in rows], dtype=np.int64)
-            scopes = np.array([r[1] for r in rows], dtype=object)
-            mat = np.vstack([np.frombuffer(r[2], dtype=np.float16) for r in rows]).astype(np.float32)
-            norms = np.linalg.norm(mat, axis=1, keepdims=True) + 1e-12
-            mat = mat / norms
-            self.loaded[model_id] = {
-                "path": str(dbp),
-                "dim": dim,
-                "meta": meta,
-                "chunk_ids": chunk_ids,
-                "scopes": scopes,
-                "scope_set": set(scopes.tolist()),
-                "mat": mat,
-            }
+            return None
+        max_cid = int(conn.execute("SELECT COALESCE(MAX(chunk_id), 0) FROM chunk_vectors").fetchone()[0])
+
+        npy_path = dbp.with_suffix(".f16.npy")
+        ids_path = dbp.with_suffix(".ids.npy")
+        sc_path = dbp.with_suffix(".scopes.json")
+        sig_path = dbp.with_suffix(".sig.json")
+        sig = {"total": total, "max_cid": max_cid, "dim": dim}
+
+        need_rebuild = True
+        if npy_path.exists() and ids_path.exists() and sc_path.exists() and sig_path.exists():
+            try:
+                if json.loads(sig_path.read_text(encoding="utf-8")) == sig:
+                    need_rebuild = False
+            except Exception:
+                pass
+
+        if need_rebuild:
+            tmp_npy = dbp.with_suffix(".f16.tmp.npy")
+            tmp_ids = dbp.with_suffix(".ids.tmp.npy")
+            mm = np.lib.format.open_memmap(str(tmp_npy), mode="w+", dtype=np.float16, shape=(total, dim))
+            cids = np.empty(total, dtype=np.int64)
+            scopes_list: List[str] = []
+            cur = conn.execute("SELECT chunk_id, source_scope, vec_f16 FROM chunk_vectors ORDER BY chunk_id")
+            idx = 0
+            while True:
+                batch = cur.fetchmany(8192)
+                if not batch:
+                    break
+                n = len(batch)
+                arr = np.vstack([np.frombuffer(r[2], dtype=np.float16) for r in batch]).astype(np.float32)
+                norms = np.linalg.norm(arr, axis=1, keepdims=True) + 1e-12
+                mm[idx:idx + n] = (arr / norms).astype(np.float16)
+                for j, r in enumerate(batch):
+                    cids[idx + j] = r[0]
+                    scopes_list.append(r[1])
+                idx += n
+            mm.flush()
+            del mm
+            np.save(str(tmp_ids), cids)
+            os.replace(tmp_npy, npy_path)
+            os.replace(tmp_ids, ids_path)
+            sc_path.write_text(json.dumps(scopes_list, ensure_ascii=False), encoding="utf-8")
+            sig_path.write_text(json.dumps(sig), encoding="utf-8")
+        conn.close()
+
+        mat = np.load(str(npy_path), mmap_mode="r")
+        chunk_ids = np.load(str(ids_path), mmap_mode="r")
+        scopes = np.array(json.loads(sc_path.read_text(encoding="utf-8")), dtype=object)
+        return {
+            "path": str(dbp),
+            "dim": dim,
+            "meta": meta,
+            "chunk_ids": chunk_ids,
+            "scopes": scopes,
+            "scope_set": set(scopes.tolist()),
+            "mat": mat,
+        }
+
+    def reload(self):
+        new_loaded: Dict[str, dict] = {}
+        if INDICES_DIR.exists():
+            for dbp in sorted(INDICES_DIR.glob("*.db")):
+                try:
+                    conn = sqlite3.connect(f"file:{dbp}?mode=ro", uri=True)
+                    meta = dict(conn.execute("SELECT k, v FROM index_meta").fetchall())
+                    conn.close()
+                    dim = int(meta.get("dim", "1024"))
+                    model_id = meta.get("model_id", dbp.stem)
+                    entry = self._build_or_open_mmap(dbp, model_id, dim)
+                    if entry:
+                        new_loaded[model_id] = entry
+                except Exception as e:
+                    print(f"[kb-vec-v2] skip {dbp.name}: {e}", flush=True)
+        new_default = None
         for pref in ("nemotron_3_5_embed_2048d", "qwen3_vl_embed_2048d", "bge_m3_1024d"):
-            if pref in self.loaded:
-                self.default_model = pref
+            if pref in new_loaded:
+                new_default = pref
                 break
-        if self.default_model is None and self.loaded:
-            self.default_model = next(iter(self.loaded.keys()))
+        if new_default is None and new_loaded:
+            new_default = next(iter(new_loaded.keys()))
+        # Atomic swap: never expose an empty dict during reload!
+        self.loaded = new_loaded
+        self.default_model = new_default
 
     def resolve_model(self, name: Optional[str]) -> str:
         if not name or name == "auto":
@@ -256,10 +313,16 @@ def run_search(cache: VectorIndexCache, query: str, scopes: Optional[List[str]] 
     if v2_scopes:
         q_vec = embed_query_remote(model_id, query)
         mask = np.isin(idx["scopes"], v2_scopes)
-        if np.any(mask):
-            sub_mat = idx["mat"][mask]
-            sub_cids = idx["chunk_ids"][mask]
-            sims = sub_mat @ q_vec
+        idxs = np.flatnonzero(mask)
+        if len(idxs) > 0:
+            # Chunked mmap float16->float32 matmul keeps RAM near zero!
+            sims = np.empty(len(idxs), dtype=np.float32)
+            mat = idx["mat"]
+            bs = 32768
+            for start in range(0, len(idxs), bs):
+                sel = idxs[start:start + bs]
+                sims[start:start + len(sel)] = mat[sel].astype(np.float32) @ q_vec
+            sub_cids = idx["chunk_ids"][idxs]
             top_k = min(max(limit * 4, 24), len(sims))
             part = np.argpartition(-sims, top_k)[:top_k] if top_k < len(sims) else np.arange(len(sims))
             order = part[np.argsort(-sims[part])]

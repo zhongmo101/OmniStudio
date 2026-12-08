@@ -540,7 +540,7 @@ class GPUManager:
 
     def generate_comfy_image_sync(self, model_id: str, prompt: str, neg: str, w: int, h: int, seed: int, steps: Optional[int]) -> Path:
         info = COMFY_MODELS[model_id]
-        est_map = {"img/anima-turbo": 22.0, "img/anima-aesthetic": 35.0, "img/flux3-klein": 55.0, "img/flux3-klein-uncensored": 85.0, "img/krea2-turbo-snofs": 80.0, "img/kromoss-dmd2": 95.0, "img/moss-sft-4step": 95.0}
+        est_map = {"img/anima-turbo": 18.0, "img/anima-aesthetic": 55.0}
         est_s = est_map.get(model_id, 55.0)
         t_start = time.time()
         self.set_img_progress(True, 12, "正在释放冲突显存并启动 ComfyUI 引擎...", model_id, est_s, t_start)

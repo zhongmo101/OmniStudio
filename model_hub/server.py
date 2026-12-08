@@ -174,8 +174,8 @@ async def health():
 ANDROID_DIR = Path(os.environ.get("OMNI_ANDROID_DIR", str(Path.home() / "OmniStudio-Android")))
 APP_CHANGELOG = [
     "新增内置 OTA 自动更新：界面热更新 0.5 秒生效（免重装 APK），原生外壳支持一键下载安装",
-    "新增 NoctQ V4 INT8、FLUX.3 Klein Uncensored Q8、Qwen-Image 2.1 Q5 Omni 三大本地生图旗舰",
-    "FLUX.3 Klein 升级为 AD-Q5_K 高精度版，支持 8 家云端厂商在线拉取最新模型",
+    "生图阵容精简提纯：写实/电影类精选保留 NoctQ V4 INT8（99.5 分冠军），搭配 Qwen-Image 2.1 系列、Anima 二次元双雄与云端 Kolors",
+    "知识库 kb-vec-v2 升级 mmap 内存映射，释放 7.5 GB 内存并大幅提升本地生图速度",
 ]
 
 
