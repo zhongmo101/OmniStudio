@@ -17,11 +17,12 @@ import time
 import urllib.request
 import uuid
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
 from comfy_workflows import COMFY_MODELS, DEFAULT_NEG
+from cloud_providers import build_cloud_catalog
 
 HUB_DIR = Path.home() / "model_hub"
 OUTPUTS_DIR = HUB_DIR / "outputs"
@@ -183,38 +184,6 @@ def build_local_catalog(ext_root: Path) -> Dict[str, dict]:
             "description": "文本+图文跨模态重排旗舰#1 (Top-1 72.5% · Nemotron 1B)",
         }
 
-    # 5. SiliconFlow 100% FREE Cloud Models Only (Zero Local GPU VRAM — safe while RTX 4060 backfills KB!)
-    sf_chat = [
-        ("sf/Qwen/Qwen3-8B", "Qwen/Qwen3-8B", "硅基流动长期免费主力 · Qwen3-8B 128K 对话与思考（零显存）"),
-        ("sf/deepseek-ai/DeepSeek-R1-0528-Qwen3-8B", "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B", "硅基流动免费推理 · DeepSeek-R1 8B 深度思考链（零显存）"),
-        ("sf/THUDM/GLM-4-9B-0414", "THUDM/GLM-4-9B-0414", "硅基流动长期免费 · 智谱 GLM-4 9B 中文流畅（零显存）"),
-        ("sf/THUDM/GLM-Z1-9B-0414", "THUDM/GLM-Z1-9B-0414", "硅基流动长期免费 · 智谱 GLM-Z1 9B 深度推理（零显存）"),
-        ("sf/Qwen/Qwen2.5-7B-Instruct", "Qwen/Qwen2.5-7B-Instruct", "硅基流动长期免费 · Qwen2.5-7B 极速轻量响应（零显存）"),
-    ]
-    for mid, sf_name, desc in sf_chat:
-        cat[mid] = {
-            "id": mid,
-            "kind": "chat",
-            "backend": "siliconflow",
-            "sf_model": sf_name,
-            "heavy_vram": False,
-            "description": desc,
-        }
-
-    sf_img = [
-        ("sf-img/Kwai-Kolors/Kolors", "Kwai-Kolors/Kolors", "硅基流动官方免费生图 · 快手可图 Kolors 中文出图（零显存）"),
-    ]
-    for mid, sf_name, desc in sf_img:
-        cat[mid] = {
-            "id": mid,
-            "kind": "image",
-            "backend": "siliconflow_img",
-            "sf_model": sf_name,
-            "default_steps": 20,
-            "heavy_vram": False,
-            "description": desc,
-        }
-
     return cat
 
 
@@ -225,11 +194,14 @@ class GPUManager:
         LOGS_DIR.mkdir(parents=True, exist_ok=True)
         self.ext_root = heal_ext_symlink()
         self.catalog = build_local_catalog(self.ext_root)
+        self._last_catalog_retry_ts: float = 0.0
 
         self.lock = asyncio.Lock()
         self.active_slot: Optional[str] = None
         self.last_used_ts: float = time.time()
         self.embed_svc_paused_by_hub: bool = False
+        self.backfill_paused_by_hub: bool = False
+        self.img_progress: Dict[str, Any] = {"active": False, "percent": 0, "stage": "就绪", "model": "", "elapsed_s": 0.0, "est_s": 40.0}
 
         self.llama_proc: Optional[subprocess.Popen] = None
         self.llama_model_id: Optional[str] = None
@@ -240,6 +212,7 @@ class GPUManager:
     def refresh_catalog(self):
         self.ext_root = heal_ext_symlink()
         self.catalog = build_local_catalog(self.ext_root)
+        self._last_catalog_retry_ts: float = 0.0
 
     def list_ollama_models(self) -> List[dict]:
         try:
@@ -263,19 +236,68 @@ class GPUManager:
             return []
 
     def all_models(self) -> Dict[str, dict]:
+        # Auto-heal if the NTFS/external model volume was mounted AFTER boot!
+        if not (self.ext_root / "LLM").is_dir() and (time.time() - self._last_catalog_retry_ts) >= 10.0:
+            self._last_catalog_retry_ts = time.time()
+            self.refresh_catalog()
         merged = dict(self.catalog)
         for om in self.list_ollama_models():
             merged[om["id"]] = om
+        # Dynamically attach all configured & enabled cloud providers (0 local VRAM!)
+        merged.update(build_cloud_catalog())
         return merged
 
     def _pause_embed_service(self):
-        self.embed_svc_paused_by_hub = False
+        self._pause_backfill_service()
+
+    def _pause_backfill_service(self):
+        """Automatically yield background kb-backfill.service whenever user needs RTX 4060 (prevents CUDA OOM / KB 500!)."""
+        try:
+            st = subprocess.run(["systemctl", "--user", "is-active", "kb-backfill.service"],
+                                capture_output=True, text=True, timeout=5)
+            if st.stdout.strip() == "active":
+                subprocess.run(["systemctl", "--user", "stop", "kb-backfill.service"], timeout=20)
+                self.backfill_paused_by_hub = True
+                time.sleep(1.5)
+        except Exception:
+            pass
 
     def ensure_embed_service_ready_sync(self, timeout_s: int = 90) -> bool:
         return True
 
     def _restore_embed_service(self):
-        self.embed_svc_paused_by_hub = False
+        if self.backfill_paused_by_hub:
+            try:
+                subprocess.run(["systemctl", "--user", "start", "kb-backfill.service"], timeout=15)
+            except Exception:
+                pass
+            self.backfill_paused_by_hub = False
+
+    def set_img_progress(self, active: bool, percent: int = 0, stage: str = "就绪", model: str = "", est_s: float = 40.0, started_ts: Optional[float] = None):
+        now = time.time()
+        st = started_ts if started_ts is not None else self.img_progress.get("started_ts", now)
+        self.img_progress = {
+            "active": active,
+            "percent": max(0, min(100, int(percent))),
+            "stage": stage,
+            "model": model,
+            "started_ts": st,
+            "elapsed_s": round(max(0.0, now - st), 1) if active else 0.0,
+            "est_s": est_s,
+        }
+
+    def get_img_progress(self) -> Dict[str, Any]:
+        d = dict(self.img_progress)
+        if d.get("active"):
+            elapsed = round(max(0.0, time.time() - d.get("started_ts", time.time())), 1)
+            d["elapsed_s"] = elapsed
+            # Smoothly advance estimated percentage while sampling runs so progress bar never freezes
+            est = max(8.0, float(d.get("est_s") or 40.0))
+            base_p = int(d.get("percent", 15))
+            if base_p >= 30 and base_p < 92:
+                dyn = int(30 + min(62, (elapsed / est) * 62))
+                d["percent"] = max(base_p, dyn)
+        return d
 
     def _unload_ollama(self):
         try:
@@ -436,7 +458,7 @@ class GPUManager:
 
         for _ in range(90):
             if self.llama_proc.poll() is not None:
-                raise RuntimeError("llama-server exited early; inspect $HOME/model_hub/logs/llama_server.log")
+                raise RuntimeError("llama-server exited early; inspect ~/model_hub/logs/llama_server.log")
             try:
                 with urllib.request.urlopen(f"{LLAMA_URL}/health", timeout=2) as r:
                     if r.status == 200:
@@ -472,7 +494,7 @@ class GPUManager:
         )
         for _ in range(120):
             if self.comfy_proc.poll() is not None:
-                raise RuntimeError("ComfyUI exited early; inspect $HOME/model_hub/logs/comfyui_hub.log")
+                raise RuntimeError("ComfyUI exited early; inspect ~/model_hub/logs/comfyui_hub.log")
             try:
                 with urllib.request.urlopen(f"{COMFY_URL}/system_stats", timeout=2) as r:
                     if r.status == 200:
@@ -484,7 +506,12 @@ class GPUManager:
 
     def generate_comfy_image_sync(self, model_id: str, prompt: str, neg: str, w: int, h: int, seed: int, steps: Optional[int]) -> Path:
         info = COMFY_MODELS[model_id]
+        est_map = {"img/anima-turbo": 22.0, "img/anima-aesthetic": 35.0, "img/flux3-klein": 50.0, "img/krea2-turbo-snofs": 80.0, "img/kromoss-dmd2": 95.0, "img/moss-sft-4step": 95.0}
+        est_s = est_map.get(model_id, 55.0)
+        t_start = time.time()
+        self.set_img_progress(True, 12, "正在释放冲突显存并启动 ComfyUI 引擎...", model_id, est_s, t_start)
         self.ensure_comfy_sync(heavy_vram=info["heavy_vram"])
+        self.set_img_progress(True, 30, "模型权重加载与扩散采样生成中...", model_id, est_s, t_start)
         prefix = f"hub_{uuid.uuid4().hex[:10]}"
         wf = info["builder"](prefix, prompt, neg or DEFAULT_NEG, w, h, seed, steps)
 
@@ -511,6 +538,7 @@ class GPUManager:
                 st = entry.get("status", {})
                 if st.get("status_str") == "error":
                     self._free_comfy()
+                    self.set_img_progress(False, 0, "生成出错", model_id)
                     raise RuntimeError(f"ComfyUI error: {str(st.get('messages', ''))[-400:]}")
                 for _, out in entry.get("outputs", {}).items():
                     if out.get("images"):
@@ -520,17 +548,24 @@ class GPUManager:
                         break
                 break
 
+        self.set_img_progress(True, 95, "VAE 解码完成，正在保存高清原图并释放显存...", model_id, est_s, t_start)
         # Critical anti-OOM rule from Round 2: always free ComfyUI VRAM after EVERY image!
         self._free_comfy()
         if not src_path or not src_path.exists():
+            self.set_img_progress(False, 0, "未产出图像", model_id)
             raise RuntimeError("ComfyUI did not produce an output image")
         dst = OUTPUTS_DIR / f"{prefix}.png"
         shutil.copy2(src_path, dst)
         self.last_used_ts = time.time()
+        self.set_img_progress(False, 100, "生成完成", model_id)
         return dst
 
     def generate_sdcpp_image_sync(self, mdef: dict, prompt: str, neg: str, w: int, h: int, seed: int, steps: Optional[int]) -> Path:
+        est_s = 60.0 if (steps or mdef["default_steps"]) >= 6 else 40.0
+        t_start = time.time()
+        self.set_img_progress(True, 12, "正在释放显存并准备 sd.cpp 引擎...", mdef["id"], est_s, t_start)
         self._prepare_slot_sync("sdcpp", heavy_vram=True)
+        self.set_img_progress(True, 32, "正在通过 Qwen-Image 2.1 INT8 扩散采样生成...", mdef["id"], est_s, t_start)
         out_png = OUTPUTS_DIR / f"sdcpp_{uuid.uuid4().hex[:10]}.png"
         st = steps or mdef["default_steps"]
         full_prompt = prompt + mdef.get("lora_tag", "")
@@ -556,7 +591,9 @@ class GPUManager:
         self.active_slot = None
         self.last_used_ts = time.time()
         if p.returncode != 0 or not out_png.exists():
+            self.set_img_progress(False, 0, "sd-cli 生成失败", mdef["id"])
             raise RuntimeError(f"sd-cli failed: {(p.stdout or '')[-500:]}")
+        self.set_img_progress(False, 100, "生成完成", mdef["id"])
         return out_png
 
     def _ensure_worker_sync(self, slot: str, kind: str, adapter: str, heavy_vram: bool):
@@ -573,7 +610,7 @@ class GPUManager:
         self.worker_slot = slot
         for _ in range(90):
             if self.worker_proc.poll() is not None:
-                raise RuntimeError("embed_worker exited early; inspect $HOME/model_hub/logs/embed_worker.log")
+                raise RuntimeError("embed_worker exited early; inspect ~/model_hub/logs/embed_worker.log")
             try:
                 with urllib.request.urlopen(f"{EMBED_WORKER_URL}/health", timeout=2) as r:
                     if r.status == 200:

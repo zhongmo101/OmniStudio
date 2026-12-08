@@ -1,6 +1,7 @@
 # Secrets & Keys (NEVER commit!)
 api_key.txt
 siliconflow_key.txt
+cloud_providers.json
 *.key
 *.pem
 *.keystore

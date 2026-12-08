@@ -17,8 +17,8 @@ import urllib.request
 from pathlib import Path
 
 KB_DIR = Path.home() / "知识库/kb_v2"
-COMFY_PY = str(Path.home()) + "/生图/ComfyUI/venv/bin/python"
-EMBED_PY = str(Path.home()) + "/agents-workspace/embed-venv/bin/python"
+COMFY_PY = str(Path.home() / "生图/ComfyUI/venv/bin/python")
+EMBED_PY = str(Path.home() / "agents-workspace/embed-venv/bin/python")
 HUB_KEY_FILE = Path.home() / "model_hub/api_key.txt"
 
 
@@ -59,7 +59,24 @@ def run_step(desc: str, cmd: list):
     return rc
 
 
+def wait_for_models_disk():
+    """Wait patiently after boot until the NTFS/external models volume is mounted."""
+    sys.path.insert(0, str(KB_DIR))
+    from schema import find_ext_model_root
+    warned = False
+    while True:
+        root = find_ext_model_root()
+        if (root / "Embedding" / "Nemotron-3.5-Embed-1B").is_dir():
+            log(f"Models volume ready at: {root}")
+            return
+        if not warned:
+            log("Waiting for models volume (~/models) to be mounted...")
+            warned = True
+        time.sleep(15)
+
+
 def main():
+    wait_for_models_disk()
     # Stage 1: Remaining large scopes -> Nemotron-3.5-Embed-1B (2048d)
     for scope in ("yixue", "novels", "guji"):
         run_step(

@@ -256,8 +256,80 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
   border: none; background: transparent; padding: 2px 4px; resize: none; width: 100%;
   font-size: 14.5px; max-height: 160px; box-shadow: none !important;
 }
-.composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.composer-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; position: relative; }
+.composer-tools { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; position: relative; }
+.plus-circle {
+  width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border-strong);
+  background: var(--surface-2); color: var(--text); display: inline-flex; align-items: center;
+  justify-content: center; cursor: pointer; transition: all .18s; flex-shrink: 0;
+}
+.plus-circle:hover, .plus-circle.open { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.plus-circle.open svg { transform: rotate(45deg); }
+.plus-circle svg { transition: transform .18s; }
+.plus-menu {
+  display: none; position: absolute; left: 0; bottom: 44px; z-index: 80; min-width: 196px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 14px 40px rgba(0,0,0,0.16); padding: 6px; flex-direction: column; gap: 2px;
+}
+.plus-menu.open { display: flex; }
+.plus-menu-item {
+  display: flex; align-items: center; gap: 9px; padding: 9px 11px; border-radius: 10px;
+  border: none; background: transparent; color: var(--text); font-size: 13px; font-weight: 500;
+  cursor: pointer; width: 100%; text-align: left; font-family: inherit; transition: background .12s;
+}
+.plus-menu-item:hover { background: var(--surface-hover); }
+.attach-strip { display: none; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
+.attach-strip.show { display: flex; }
+.attach-chip {
+  display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px;
+  border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border);
+  font-size: 12px; color: var(--text-2);
+}
+.attach-thumb { width: 34px; height: 34px; border-radius: 8px; object-fit: cover; display: block; }
+.attach-rm {
+  border: none; background: transparent; color: var(--text-3); cursor: pointer;
+  font-size: 15px; line-height: 1; padding: 2px 4px; border-radius: 6px;
+}
+.attach-rm:hover { background: var(--danger-soft); color: var(--danger); }
+
+/* Image Generation Real-Time Progress Bar */
+.img-prog-card {
+  width: 100%; max-width: 380px; padding: 22px 24px; border-radius: 18px;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-md);
+  display: flex; flex-direction: column; gap: 12px; text-align: left;
+}
+.img-prog-bar-wrap { height: 9px; border-radius: 99px; background: var(--surface-hover); overflow: hidden; position: relative; }
+.img-prog-bar-fill {
+  height: 100%; width: 0%; border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent), #E58C68, var(--accent));
+  background-size: 200% 100%; animation: progShimmer 1.8s linear infinite;
+  transition: width .45s cubic-bezier(.22,1,.36,1);
+}
+@keyframes progShimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+.img-prog-inline { display: none; flex-direction: column; gap: 6px; padding-top: 2px; }
+.img-prog-inline.show { display: flex; }
+
+/* Picker Source Filter Tabs (Local vs Cloud) */
+.pk-tabs { display: none; gap: 6px; padding: 10px 16px 2px; flex-shrink: 0; }
+.pk-tabs.show { display: flex; }
+.pk-tab {
+  flex: 1; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text-2); font-size: 12px; font-weight: 600;
+  cursor: pointer; transition: all .15s; font-family: inherit;
+}
+.pk-tab.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+/* Multi-Provider Cloud API Cards */
+.prov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.prov-card {
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 13px; padding: 12px 13px;
+  display: flex; flex-direction: column; gap: 8px; transition: border-color .15s;
+}
+.prov-card.configured { border-color: rgba(45,138,86,0.45); background: var(--surface); }
+.prov-hdr { display: flex; align-items: center; justify-content: space-between; gap: 6px; cursor: pointer; }
+.prov-body { display: none; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.prov-card.open .prov-body { display: flex; }
+
 .send-circle {
   width: 36px; height: 36px; border-radius: 50%; border: none; background: var(--accent); color: #fff;
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all .15s;
@@ -745,14 +817,28 @@ pre.console {
 
       <div class="composer-zone">
         <div class="composer-card">
-          <textarea id="chatInput" rows="2" placeholder="输入问题、贴入代码，或点击下方「知识库」结合本地 12 大库回答..."></textarea>
+          <div class="attach-strip" id="attachStrip"></div>
+          <textarea id="chatInput" rows="2" placeholder="输入问题、贴入代码，或点击左下角「+」上传图片识图 / 开启知识库..."></textarea>
           <div class="composer-bar">
             <div class="composer-tools">
-              <label class="btn-pill" style="cursor:pointer">
-                <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-                <span id="imgPickTxt">识图</span>
-                <input type="file" id="chatImgInput" accept="image/*" style="display:none" onchange="onChatImg(this)" />
-              </label>
+              <input type="file" id="chatImgInput" accept="image/*" style="display:none" onchange="onChatImg(this)" />
+              <button type="button" class="plus-circle" id="plusBtn" onclick="togglePlusMenu(event)" title="上传图片识图 / 更多工具">
+                <svg class="ic" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+              <div class="plus-menu" id="plusMenu" onclick="event.stopPropagation()">
+                <button type="button" class="plus-menu-item" onclick="triggerVisionUpload()">
+                  <svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                  上传图片 · 视觉识图
+                </button>
+                <button type="button" class="plus-menu-item" onclick="toggleRag();closePlusMenu()">
+                  <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                  <span id="plusRagTxt">开启 12 大知识库 RAG</span>
+                </button>
+                <button type="button" class="plus-menu-item" onclick="closePlusMenu();openPicker('chatModel')">
+                  <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                  切换本机 / 云端模型
+                </button>
+              </div>
               <button class="btn-pill" id="ragBtn" onclick="toggleRag()">
                 <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
                 知识库 RAG
@@ -837,6 +923,13 @@ pre.console {
               <button class="btn-sec" onclick="saveCurrentImage()" style="flex:1">保存原图</button>
             </div>
             <div id="imgStatus" style="font-size:12px;color:var(--text-2)">就绪</div>
+            <div class="img-prog-inline" id="imgProgInline">
+              <div class="row" style="justify-content:space-between;font-size:12px">
+                <span id="imgProgStage" style="color:var(--text-2);font-weight:500">准备中...</span>
+                <span id="imgProgPct" style="color:var(--accent);font-weight:700;font-variant-numeric:tabular-nums">0%</span>
+              </div>
+              <div class="img-prog-bar-wrap"><div class="img-prog-bar-fill" id="imgProgFill"></div></div>
+            </div>
           </div>
 
           <div class="card" style="display:flex;flex-direction:column;gap:14px">
@@ -952,14 +1045,15 @@ pre.console {
                 <button class="btn-sec" onclick="importPairing()">导入并连接</button>
               </div>
             </div>
-            <div class="field" style="padding-top:10px;border-top:1px solid var(--border)">
-              <label>硅基流动 (SiliconFlow) 云端零显存 API Key（过渡期间免费对话 &amp; 生图，不占本机显卡）</label>
-              <div class="row">
-                <input id="sfKeyInp" type="password" style="flex:1" placeholder="sk-... （已自动同步本机网关密钥）" />
-                <button class="btn-pri" onclick="saveSfKey()">更新硅基 Key</button>
+          <div class="card" style="grid-column:1/-1;display:flex;flex-direction:column;gap:12px">
+            <div class="row" style="justify-content:space-between">
+              <div>
+                <div style="font-size:16px;font-weight:700">多厂商云端 API 中心（零本机显存 · 随时切换）</div>
+                <div style="font-size:12.5px;color:var(--text-3);margin-top:2px">填入任意厂商 API Key 后自动加入模型列表，与本机 RTX 4060 模型并存、一键自由切换（未填 Key 的厂商自动隐藏保持清爽）</div>
               </div>
-              <div id="sfStatusTxt" style="font-size:12px;color:var(--text-3);margin-top:5px">正在检测网关硅基流动配置...</div>
+              <button class="btn-sec" onclick="loadProviders()">刷新厂商</button>
             </div>
+            <div class="prov-grid" id="provGrid">正在加载云端厂商列表...</div>
           </div>
         </div>
       </div>
@@ -1060,6 +1154,11 @@ pre.console {
         <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
+    <div class="pk-tabs" id="pkTabs">
+      <button type="button" class="pk-tab on" data-src="all" onclick="setPkSource('all')">全部</button>
+      <button type="button" class="pk-tab" data-src="local" onclick="setPkSource('local')">本机 RTX 4060</button>
+      <button type="button" class="pk-tab" data-src="cloud" onclick="setPkSource('cloud')">云端厂商</button>
+    </div>
     <div class="pk-search-wrap" id="pkSearchWrap" style="display:none">
       <input class="pk-search" id="pkSearch" placeholder="快速筛选..." oninput="renderPickerItems()" />
     </div>
@@ -1143,11 +1242,13 @@ const MODEL_META_OVERRIDES = {
   "llm/ternary-bonsai-27b-uncensored":  { title: "Bonsai 27B 旗舰",   badge: "27B",    group: "大参数深度推理", desc: "27B 超大参数量化旗舰，逻辑深度、古籍考据与长文质量最强", tags: ["27B 旗舰", "长文推理", "高显存"], tone: "plum",  icon: "brain" },
   "llm/inkling-2-mini-unbound-v3.1":    { title: "Inkling-2 Unbound", badge: "思考链", group: "大参数深度推理", desc: "内置深度思考链推理，创意故事、角色扮演与复杂分析出色", tags: ["深度思考", "创意写作", "高显存"], tone: "amber", icon: "brain" },
 
+  "sf/Qwen/Qwen3.5-9B":                       { title: "硅基 · Qwen3.5-9B",        badge: "2026免费", group: "硅基流动 · 免费云端（零显存）", desc: "2026 新一代轻量主力（实测秒回，零本机显存）", tags: ["2026免费", "秒回", "零显存"], tone: "sage", icon: "spark" },
   "sf/Qwen/Qwen3-8B":                         { title: "硅基 · Qwen3-8B",          badge: "长期免费", group: "硅基流动 · 免费云端（零显存）", desc: "官方长期免费主力 · 128K 上下文与思考模式，不占本机显卡", tags: ["官方免费", "128K", "零显存"], tone: "sage", icon: "globe" },
   "sf/deepseek-ai/DeepSeek-R1-0528-Qwen3-8B": { title: "硅基 · DeepSeek-R1 8B",   badge: "免费推理", group: "硅基流动 · 免费云端（零显存）", desc: "DeepSeek-R1 轻量蒸馏推理版，支持思考链，零显存占用", tags: ["免费推理", "思考链", "零显存"], tone: "plum", icon: "brain" },
   "sf/THUDM/GLM-4-9B-0414":                   { title: "硅基 · 智谱 GLM-4 9B",     badge: "长期免费", group: "硅基流动 · 免费云端（零显存）", desc: "智谱 9B 免费模型，中文写作、日常对话与代码流畅自然", tags: ["官方免费", "中文流畅", "零显存"], tone: "slate", icon: "globe" },
   "sf/THUDM/GLM-Z1-9B-0414":                  { title: "硅基 · 智谱 GLM-Z1 9B",    badge: "免费推理", group: "硅基流动 · 免费云端（零显存）", desc: "智谱 Z1 9B 免费推理版，适合逻辑分析与知识库归纳", tags: ["官方免费", "推理", "零显存"], tone: "amber", icon: "brain" },
   "sf/Qwen/Qwen2.5-7B-Instruct":              { title: "硅基 · Qwen2.5-7B",        badge: "长期免费", group: "硅基流动 · 免费云端（零显存）", desc: "经典长期免费轻量模型，首字延迟极低", tags: ["官方免费", "极速", "零显存"], tone: "sage", icon: "spark" },
+  "sf/tencent/Hunyuan-MT-7B":                 { title: "硅基 · 混元翻译 MT-7B",    badge: "免费翻译", group: "硅基流动 · 免费云端（零显存）", desc: "腾讯混元专精多语言高质量互译（零显存）", tags: ["免费翻译", "多语言", "零显存"], tone: "slate", icon: "globe" },
 
   "img/qwen21-int8-turbo8": { title: "Qwen-Image 2.1 · 8步旗舰", badge: "总冠军 #1", group: "中文海报与全能旗舰", desc: "生图总冠军 #1 · 中文烫金汉字零错字、海报与写实全能", tags: ["总冠军 #1", "中文汉字", "8步", "sd.cpp"], tone: "terra", icon: "art" },
   "img/qwen21-int8-turbo4": { title: "Qwen-Image 2.1 · 4步极速", badge: "4步预览",   group: "中文海报与全能旗舰", desc: "4 步极速出图，适合快速验证构图、字效与多轮草图迭代", tags: ["极速草图", "中文汉字", "4步", "sd.cpp"], tone: "amber", icon: "spark" },
@@ -1230,6 +1331,13 @@ const PICKERS = {
 };
 
 let activePickerId = null;
+let pkSourceFilter = "all";
+
+function setPkSource(src) {
+  pkSourceFilter = src;
+  document.querySelectorAll("#pkTabs .pk-tab").forEach(b => b.classList.toggle("on", b.dataset.src === src));
+  renderPickerItems();
+}
 
 function setPickerVal(id, val) {
   const inp = document.getElementById(id);
@@ -1254,8 +1362,22 @@ function openPicker(id) {
   const def = PICKERS[id];
   if (!def) return;
   activePickerId = id;
+  pkSourceFilter = "all";
   document.getElementById("pkTitle").textContent = def.title;
   document.getElementById("pkSub").textContent = `${def.sub} · 共 ${def.items.length} 项`;
+  const tabsEl = document.getElementById("pkTabs");
+  const isModelPk = (id === "chatModel" || id === "imgModel");
+  if (tabsEl) {
+    tabsEl.classList.toggle("show", isModelPk);
+    if (isModelPk) {
+      const locCnt = def.items.filter(x => x.source === "local").length;
+      const cldCnt = def.items.filter(x => x.source === "cloud").length;
+      tabsEl.querySelector('[data-src="all"]').textContent = `全部 (${def.items.length})`;
+      tabsEl.querySelector('[data-src="local"]').textContent = `本机 RTX 4060 (${locCnt})`;
+      tabsEl.querySelector('[data-src="cloud"]').textContent = `云端厂商 (${cldCnt})`;
+      tabsEl.querySelectorAll(".pk-tab").forEach(b => b.classList.toggle("on", b.dataset.src === "all"));
+    }
+  }
   const sw = document.getElementById("pkSearchWrap");
   const si = document.getElementById("pkSearch");
   si.value = "";
@@ -1274,7 +1396,11 @@ function renderPickerItems() {
   const def = PICKERS[activePickerId];
   const cur = (document.getElementById(activePickerId)?.value || "");
   const q = (document.getElementById("pkSearch")?.value || "").trim().toLowerCase();
-  const filtered = def.items.filter(it => !q || (it.title + " " + (it.desc||"") + " " + (it.tags||[]).join(" ") + " " + it.value).toLowerCase().includes(q));
+  const isModelPk = (activePickerId === "chatModel" || activePickerId === "imgModel");
+  const filtered = def.items.filter(it => {
+    if (isModelPk && pkSourceFilter !== "all" && it.source !== pkSourceFilter) return false;
+    return !q || (it.title + " " + (it.desc||"") + " " + (it.group||"") + " " + (it.tags||[]).join(" ") + " " + it.value).toLowerCase().includes(q);
+  });
   const body = document.getElementById("pkBody");
   if (!filtered.length) {
     body.innerHTML = `<div style="text-align:center;padding:28px 12px;color:var(--text-3);font-size:13px">没有匹配的选项</div>`;
@@ -1579,12 +1705,49 @@ function toggleParams() {
 function toggleRag() {
   ragEnabled = !ragEnabled;
   document.getElementById("ragBtn").classList.toggle("on", ragEnabled);
+  const pt = document.getElementById("plusRagTxt");
+  if (pt) pt.textContent = ragEnabled ? "关闭 12 大知识库 RAG" : "开启 12 大知识库 RAG";
+}
+function togglePlusMenu(ev) {
+  ev && ev.stopPropagation();
+  const m = document.getElementById("plusMenu");
+  const b = document.getElementById("plusBtn");
+  const willOpen = !m.classList.contains("open");
+  m.classList.toggle("open", willOpen);
+  b.classList.toggle("open", willOpen);
+}
+function closePlusMenu() {
+  document.getElementById("plusMenu")?.classList.remove("open");
+  document.getElementById("plusBtn")?.classList.remove("open");
+}
+document.addEventListener("click", () => closePlusMenu());
+function triggerVisionUpload() {
+  closePlusMenu();
+  document.getElementById("chatImgInput").click();
+}
+function renderAttachStrip() {
+  const st = document.getElementById("attachStrip");
+  if (!st) return;
+  if (!chatImgDataUrl) { st.innerHTML = ""; st.classList.remove("show"); return; }
+  st.classList.add("show");
+  st.innerHTML = `
+    <div class="attach-chip">
+      <img class="attach-thumb" src="${chatImgDataUrl}" />
+      <span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(chatImgName || "已选图片")}</span>
+      <button type="button" class="attach-rm" onclick="clearChatImg()" title="移除图片">×</button>
+    </div>`;
+}
+function clearChatImg() {
+  chatImgDataUrl = null; chatImgName = "";
+  const inp = document.getElementById("chatImgInput");
+  if (inp) inp.value = "";
+  renderAttachStrip();
 }
 function onChatImg(el) {
   const f = el.files && el.files[0];
   if (!f) return;
   const fr = new FileReader();
-  fr.onload = () => { chatImgDataUrl = fr.result; chatImgName = f.name; document.getElementById("imgPickTxt").textContent = f.name.slice(0,12); };
+  fr.onload = () => { chatImgDataUrl = fr.result; chatImgName = f.name; renderAttachStrip(); };
   fr.readAsDataURL(f);
 }
 
@@ -1602,8 +1765,7 @@ async function sendChat() {
   s.updated_at = Date.now();
   const imgUrl = chatImgDataUrl;
   const dispQ = imgUrl ? `[图片: ${chatImgName}]\n${q}` : q;
-  chatImgDataUrl = null; document.getElementById("imgPickTxt").textContent = "识图";
-  document.getElementById("chatImgInput").value = "";
+  clearChatImg();
 
   s.messages.push({ role: "user", display: dispQ });
   s.messages.push({ role: "assistant", model, display: "正在思考与调度模型..." });
@@ -1671,45 +1833,55 @@ async function connectAll() {
     const imgItems = [];
     for (const m of list) {
       const ov = MODEL_META_OVERRIDES[m.id];
-      const cleanName = m.id.replace(/^(llm|img|ollama)\//, "");
+      const isCloud = (m.provider_id && m.provider_id !== "local") || m.owned_by === "cloud_openai" || m.owned_by === "cloud_image" || m.id.startsWith("sf/") || m.id.startsWith("sf-img/") || m.id.startsWith("cloud/");
+      const source = isCloud ? "cloud" : "local";
+      const cleanName = m.label || m.id.replace(/^(llm|img|ollama|sf|sf-img|cloud\/[^/]+)\//, "");
       if (m.kind === "chat") {
-        chatItems.push(ov ? Object.assign({ value: m.id }, ov) : {
+        chatItems.push(ov ? Object.assign({ value: m.id, source }, ov) : {
           value: m.id,
+          source,
           title: cleanName,
-          badge: m.owned_by === "ollama" ? "Ollama" : (m.heavy_vram ? "高显存" : "轻量"),
-          group: m.owned_by === "ollama" ? "Ollama 本地模型" : "其他对话模型",
+          badge: m.badge || (isCloud ? "云端" : (m.heavy_vram ? "高显存" : "本机")),
+          group: isCloud ? `${m.provider_name || "云端厂商"} · 零显存` : (m.owned_by === "ollama" ? "本机 Ollama" : "本机 RTX 4060"),
           desc: m.description || m.id,
-          tags: [m.owned_by || "local", m.heavy_vram ? "高显存" : "低显存"],
-          tone: m.owned_by === "ollama" ? "slate" : "terra",
-          icon: "spark"
+          tags: isCloud ? [m.badge || "云端", "零显存", m.provider_name || "API"] : ["本机 RTX 4060", m.heavy_vram ? "高显存" : "低显存"],
+          tone: isCloud ? "sage" : "terra",
+          icon: isCloud ? "globe" : "spark"
         });
       } else if (m.kind === "image") {
-        imgItems.push(ov ? Object.assign({ value: m.id }, ov) : {
+        imgItems.push(ov ? Object.assign({ value: m.id, source }, ov) : {
           value: m.id,
+          source,
           title: cleanName,
-          badge: m.owned_by || "生图",
-          group: "其他生图模型",
+          badge: m.badge || (isCloud ? "云端" : "本机"),
+          group: isCloud ? `${m.provider_name || "云端厂商"} · 零显存` : "本机生图模型",
           desc: m.description || m.id,
-          tags: [m.owned_by || "comfyui"],
-          tone: "amber",
-          icon: "art"
+          tags: isCloud ? ["云端免费", "零显存"] : [m.owned_by || "comfyui"],
+          tone: isCloud ? "sage" : "amber",
+          icon: isCloud ? "globe" : "art"
         });
       }
     }
-    // Keep curated order: Local flagships first, then SiliconFlow zero-VRAM cloud models
+    // Always keep Local RTX 4060 models pinned FIRST, followed by Cloud Providers!
     const chatOrder = [
       "llm/gemma-4-e4b-uncensored","llm/medgemma-2-e4b","llm/nemotron-3.5-bolt-e4b-uncensored",
       "llm/ternary-bonsai-27b-uncensored","llm/inkling-2-mini-unbound-v3.1",
-      "sf/Qwen/Qwen3-8B","sf/deepseek-ai/DeepSeek-R1-0528-Qwen3-8B","sf/THUDM/GLM-4-9B-0414",
-      "sf/THUDM/GLM-Z1-9B-0414","sf/Qwen/Qwen2.5-7B-Instruct"
+      "sf/Qwen/Qwen3.5-9B","sf/Qwen/Qwen3-8B","sf/deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
+      "sf/THUDM/GLM-4-9B-0414","sf/THUDM/GLM-Z1-9B-0414","sf/Qwen/Qwen2.5-7B-Instruct","sf/tencent/Hunyuan-MT-7B"
     ];
     const imgOrder = [
       "img/qwen21-int8-turbo8","img/qwen21-int8-turbo4","img/krea2-turbo-snofs","img/kromoss-dmd2",
       "img/moss-sft-4step","img/flux3-klein","img/anima-aesthetic","img/anima-turbo",
       "sf-img/Kwai-Kolors/Kolors"
     ];
-    chatItems.sort((a, b) => (chatOrder.indexOf(a.value) === -1 ? 99 : chatOrder.indexOf(a.value)) - (chatOrder.indexOf(b.value) === -1 ? 99 : chatOrder.indexOf(b.value)));
-    imgItems.sort((a, b) => (imgOrder.indexOf(a.value) === -1 ? 99 : imgOrder.indexOf(a.value)) - (imgOrder.indexOf(b.value) === -1 ? 99 : imgOrder.indexOf(b.value)));
+    const sortBy = (arr, order) => arr.sort((a, b) => {
+      const sa = a.source === "local" ? 0 : 1, sb = b.source === "local" ? 0 : 1;
+      if (sa !== sb) return sa - sb;
+      const ia = order.indexOf(a.value), ib = order.indexOf(b.value);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+    sortBy(chatItems, chatOrder);
+    sortBy(imgItems, imgOrder);
 
     PICKERS.chatModel.items = chatItems;
     PICKERS.imgModel.items = imgItems;
@@ -1739,7 +1911,36 @@ async function unloadGpu() {
   } catch (e) { toast("释放失败：" + e.message); }
 }
 
-// Image Studio
+// Image Studio + Real-Time Progress Bar
+let imgProgTimer = null;
+function renderImgProgressUI(pct, stage, elapsed, est) {
+  const p = Math.max(2, Math.min(100, Math.round(pct)));
+  const inl = document.getElementById("imgProgInline");
+  if (inl) inl.classList.add("show");
+  const pf = document.getElementById("imgProgFill");
+  if (pf) pf.style.width = p + "%";
+  const pp = document.getElementById("imgProgPct");
+  if (pp) pp.textContent = p + "%";
+  const ps = document.getElementById("imgProgStage");
+  if (ps) ps.textContent = `${stage} · ${elapsed.toFixed(1)}s`;
+  const stageEl = document.getElementById("artStage");
+  if (stageEl) {
+    stageEl.innerHTML = `
+      <div class="img-prog-card">
+        <div class="row" style="justify-content:space-between">
+          <span style="font-weight:700;font-size:14.5px;color:var(--text)">正在绘制高清作品</span>
+          <span style="font-size:18px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums">${p}%</span>
+        </div>
+        <div class="img-prog-bar-wrap"><div class="img-prog-bar-fill" style="width:${p}%"></div></div>
+        <div style="font-size:12.5px;color:var(--text-2)">${esc(stage)}</div>
+        <div style="font-size:11.5px;color:var(--text-3)">已耗时 ${elapsed.toFixed(1)}s · 预计总耗时约 ${Math.round(est)}s</div>
+      </div>`;
+  }
+}
+function stopImgProgressUI() {
+  if (imgProgTimer) { clearInterval(imgProgTimer); imgProgTimer = null; }
+  document.getElementById("imgProgInline")?.classList.remove("show");
+}
 function imgPreset(m, p) {
   setPickerVal("imgModel", m);
   document.getElementById("imgPrompt").value = p;
@@ -1751,18 +1952,48 @@ async function genImage() {
   const btn = document.getElementById("imgGenBtn");
   const st = document.getElementById("imgStatus");
   btn.disabled = true;
-  st.textContent = `正在调度 ${model} 生成作品，请稍候 15~110 秒...`;
+  const tStart = Date.now();
+  const estMap = { "img/anima-turbo": 22, "img/anima-aesthetic": 35, "img/flux3-klein": 50, "img/qwen21-int8-turbo4": 45, "img/qwen21-int8-turbo8": 60, "img/krea2-turbo-snofs": 80, "img/kromoss-dmd2": 95, "img/moss-sft-4step": 95, "sf-img/Kwai-Kolors/Kolors": 12 };
+  let curEst = estMap[model] || 45;
+  let curPct = 6;
+  let curStage = "正在连接引擎与调度显存...";
+  renderImgProgressUI(curPct, curStage, 0, curEst);
+  st.textContent = `正在生成 (${model})...`;
+
+  stopImgProgressUI();
+  imgProgTimer = setInterval(async () => {
+    const el = (Date.now() - tStart) / 1000;
+    try {
+      const pr = await apiCall("GET", "/v1/images/progress", null, 4);
+      if (pr && pr.active) {
+        curPct = Math.max(curPct, pr.percent || curPct);
+        curStage = pr.stage || curStage;
+        curEst = pr.est_s || curEst;
+      } else {
+        curPct = Math.min(92, Math.max(curPct, Math.round(8 + (el / curEst) * 84)));
+      }
+    } catch (e) {
+      curPct = Math.min(92, Math.max(curPct, Math.round(8 + (el / curEst) * 84)));
+    }
+    renderImgProgressUI(curPct, curStage, el, curEst);
+  }, 900);
+
   try {
     const body = { model, prompt, negative_prompt: document.getElementById("imgNeg").value.trim(), size: document.getElementById("imgSize").value, response_format: "b64_json" };
     if (document.getElementById("imgSteps").value) body.steps = parseInt(document.getElementById("imgSteps").value);
     if (document.getElementById("imgSeed").value) body.seed = parseInt(document.getElementById("imgSeed").value);
     const d = await apiCall("POST", "/v1/images/generations", body, 600);
     const it = d.data[0];
+    stopImgProgressUI();
     lastImgB64 = it.b64_json; lastImgName = `OmniStudio_${Date.now()}.png`;
     showStageImage(lastImgB64);
     st.textContent = `生成完成 · 耗时 ${it.elapsed_s}s · Seed ${it.seed}`;
     loadImgHistory();
-  } catch (e) { st.textContent = "生成失败：" + e.message; }
+  } catch (e) {
+    stopImgProgressUI();
+    document.getElementById("artStage").innerHTML = `<div style="padding:20px;color:var(--danger);font-size:13px">生成失败：${esc(e.message)}</div>`;
+    st.textContent = "生成失败：" + e.message;
+  }
   finally { btn.disabled = false; refreshHealth(); }
 }
 function showStageImage(b64) {
@@ -1960,27 +2191,85 @@ function sendKbAllToChat() {
   goView("chat");
 }
 
-// SiliconFlow Cloud Key Settings
-async function loadSfStatus() {
-  const el = document.getElementById("sfStatusTxt");
-  if (!el) return;
+// Multi-Provider Cloud API Hub Settings
+let cachedProviders = [];
+async function loadProviders() {
+  const grid = document.getElementById("provGrid");
+  if (!grid) return;
   try {
-    const d = await apiCall("GET", "/admin/siliconflow", null, 8);
-    el.textContent = d.configured
-      ? `已接入硅基流动密钥 (${d.masked}) · 可在「对话」与「生图」模型列表中直接选用「硅基 · 云端零显存」模型`
-      : "尚未配置硅基流动 API Key，填入后即可零显存使用云端对话与生图模型";
-  } catch (e) { el.textContent = "等待连接本机网关后显示硅基状态"; }
+    const d = await apiCall("GET", "/admin/providers", null, 10);
+    cachedProviders = d.providers || [];
+    grid.innerHTML = cachedProviders.map(p => `
+      <div class="prov-card ${p.configured && p.enabled ? 'configured' : ''}" id="pcard_${esc(p.id)}">
+        <div class="prov-hdr" onclick="toggleProvCard('${esc(p.id)}')">
+          <div style="min-width:0">
+            <div style="font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:6px">
+              <span class="dot ${p.configured && p.enabled ? 'ok' : ''}"></span>
+              <span>${esc(p.name)}</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--text-3);margin-top:2px">${esc(p.tag)} · ${p.configured ? ('已配 ' + esc(p.masked)) : '未配置（点此接入）'}</div>
+          </div>
+          <span class="pk-tag">${p.chat_count}对话${p.image_count ? '+'+p.image_count+'图' : ''}</span>
+        </div>
+        <div class="prov-body">
+          <input id="pkey_${esc(p.id)}" type="password" placeholder="填入 ${esc(p.name)} API Key (sk-...)" />
+          <input id="purl_${esc(p.id)}" value="${esc(p.base_url)}" placeholder="API Base URL" />
+          <input id="pmods_${esc(p.id)}" value="${esc((p.custom_models||[]).join(', '))}" placeholder="可选：额外自定义模型 ID（英文逗号分隔）" />
+          <div class="row">
+            <button type="button" class="btn-pri" style="padding:6px 12px;font-size:12px" onclick="saveProvider('${esc(p.id)}')">保存并加入列表</button>
+            ${p.configured ? `<button type="button" class="btn-sec" style="padding:6px 10px;font-size:12px" onclick="syncProviderModels('${esc(p.id)}')">拉取最新模型</button>` : ''}
+            ${p.configured ? `<button type="button" class="btn-ghost-danger" onclick="clearProvider('${esc(p.id)}')">清除 Key</button>` : ''}
+          </div>
+          <div id="psync_${esc(p.id)}" style="display:none;flex-wrap:wrap;gap:5px;padding-top:4px;max-height:130px;overflow-y:auto"></div>
+        </div>
+      </div>`).join("");
+  } catch (e) { grid.innerHTML = `<div style="color:var(--text-3);font-size:12.5px">等待连接本机网关后加载 8 大云端厂商配置</div>`; }
 }
-async function saveSfKey() {
-  const k = document.getElementById("sfKeyInp").value.trim();
-  if (!k) { toast("请输入硅基流动 API Key (sk-...)"); return; }
+async function syncProviderModels(pid) {
+  const box = document.getElementById("psync_" + pid);
+  if (!box) return;
+  box.style.display = "flex";
+  box.innerHTML = `<span style="font-size:12px;color:var(--text-3)">正在实时拉取该厂商在线模型列表...</span>`;
   try {
-    const d = await apiCall("POST", "/admin/siliconflow", { api_key: k }, 10);
-    document.getElementById("sfKeyInp").value = "";
-    toast("硅基流动 API Key 已更新 (" + d.masked + ")");
-    loadSfStatus(); connectAll();
+    const d = await apiCall("POST", "/admin/providers/sync", { id: pid }, 25);
+    const list = d.models || [];
+    if (!list.length) { box.innerHTML = `<span style="font-size:12px;color:var(--text-3)">未返回模型列表</span>`; return; }
+    box.innerHTML = `<div style="width:100%;font-size:11.5px;color:var(--text-3);margin-bottom:2px">在线共 ${d.count} 个模型（点击即可加入上方自定义列表）：</div>` +
+      list.map(m => `<button type="button" class="btn-pill" style="padding:2px 8px;font-size:11px" onclick="appendProvModel('${esc(pid)}','${esc(m).replace(/'/g,"\\'")}')">+ ${esc(m)}</button>`).join("");
+  } catch (e) { box.innerHTML = `<span style="font-size:12px;color:var(--danger)">拉取失败：${esc(e.message)}</span>`; }
+}
+function appendProvModel(pid, mid) {
+  const inp = document.getElementById("pmods_" + pid);
+  if (!inp) return;
+  const cur = inp.value.split(",").map(s => s.trim()).filter(Boolean);
+  if (!cur.includes(mid)) cur.push(mid);
+  inp.value = cur.join(", ");
+  toast("已填入 " + mid + "，点「保存并加入列表」生效");
+}
+function toggleProvCard(pid) {
+  document.getElementById("pcard_" + pid)?.classList.toggle("open");
+}
+async function saveProvider(pid) {
+  const api_key = (document.getElementById("pkey_" + pid)?.value || "").trim();
+  const base_url = (document.getElementById("purl_" + pid)?.value || "").trim();
+  const rawMods = (document.getElementById("pmods_" + pid)?.value || "").trim();
+  const custom_models = rawMods ? rawMods.split(",").map(s => s.trim()).filter(Boolean) : [];
+  try {
+    await apiCall("POST", "/admin/providers", { id: pid, api_key: api_key || undefined, base_url, enabled: true, custom_models }, 12);
+    toast("已更新厂商配置，模型列表已刷新");
+    await loadProviders();
+    await connectAll();
   } catch (e) { toast("保存失败：" + e.message); }
 }
+async function clearProvider(pid) {
+  try {
+    await apiCall("POST", "/admin/providers", { id: pid, clear_key: true }, 12);
+    toast("已清除该厂商密钥");
+    await loadProviders();
+    await connectAll();
+  } catch (e) { toast("操作失败：" + e.message); }
+}
+function loadSfStatus() { loadProviders(); }
 
 // Settings & Public-Net
 function renderProfiles() {

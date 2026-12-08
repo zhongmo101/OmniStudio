@@ -29,6 +29,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from cloud_providers import get_provider_credentials, list_providers_public, update_provider
 from gpu_manager import (
     EMBED_SVC_URL,
     HUB_DIR,
@@ -201,11 +202,65 @@ async def admin_unload():
     return {"ok": True, "message": "GPU unloaded cleanly", **gpu.status_dict()}
 
 
+@app.get("/v1/images/progress", dependencies=[Depends(verify_auth)])
+async def images_progress():
+    return {"ok": True, **gpu.get_img_progress()}
+
+
+@app.get("/admin/providers", dependencies=[Depends(verify_auth)])
+async def get_cloud_providers():
+    return {"ok": True, "providers": list_providers_public()}
+
+
+@app.post("/admin/providers", dependencies=[Depends(verify_auth)])
+async def set_cloud_provider(body: Dict[str, Any]):
+    pid = str(body.get("id", "")).strip()
+    if not pid:
+        raise HTTPException(status_code=400, detail="provider id required")
+    try:
+        res = update_provider(
+            pid,
+            api_key=body.get("api_key"),
+            base_url=body.get("base_url"),
+            enabled=body.get("enabled"),
+            custom_models=body.get("custom_models"),
+            clear_key=bool(body.get("clear_key", False)),
+        )
+        return {"ok": True, **res}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/admin/providers/sync", dependencies=[Depends(verify_auth)])
+async def sync_cloud_provider_models(body: Dict[str, Any]):
+    """Live-fetch available models from a configured provider's /models endpoint."""
+    pid = str(body.get("id", "")).strip()
+    creds = get_provider_credentials(pid)
+    if not creds:
+        raise HTTPException(status_code=400, detail="请先保存该厂商的 API Key 再拉取模型列表")
+    url = f"{creds['base_url']}/models"
+    if pid == "siliconflow":
+        url += "?sub_type=chat"
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            r = await client.get(url, headers={"Authorization": f"Bearer {creds['api_key']}"})
+            if r.status_code >= 400:
+                raise HTTPException(status_code=r.status_code, detail=f"拉取失败: {r.text[:200]}")
+            data = r.json().get("data") or []
+        ids = [str(m.get("id", "")).strip() for m in data if m.get("id")]
+        return {"ok": True, "id": pid, "count": len(ids), "models": ids[:80]}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"连接厂商失败: {e}")
+
+
 @app.get("/admin/siliconflow", dependencies=[Depends(verify_auth)])
 async def get_siliconflow_cfg():
-    k = load_sf_key()
-    masked = (k[:6] + "..." + k[-4:]) if len(k) > 12 else ("已配置" if k else "")
-    return {"ok": True, "configured": bool(k), "masked": masked, "base_url": SF_BASE}
+    for p in list_providers_public():
+        if p["id"] == "siliconflow":
+            return {"ok": True, "configured": p["configured"], "masked": p["masked"], "base_url": p["base_url"]}
+    return {"ok": True, "configured": False, "masked": "", "base_url": SF_BASE}
 
 
 @app.post("/admin/siliconflow", dependencies=[Depends(verify_auth)])
@@ -213,8 +268,8 @@ async def set_siliconflow_cfg(body: Dict[str, Any]):
     k = str(body.get("api_key", "")).strip()
     if not k:
         raise HTTPException(status_code=400, detail="api_key cannot be empty")
-    save_sf_key(k)
-    return {"ok": True, "configured": True, "masked": k[:6] + "..." + k[-4:]}
+    res = update_provider("siliconflow", api_key=k, enabled=True)
+    return {"ok": True, **res}
 
 
 @app.get("/v1/models", dependencies=[Depends(verify_auth)])
@@ -231,6 +286,10 @@ async def list_models():
             "kind": info["kind"],
             "description": info.get("description", ""),
             "heavy_vram": info.get("heavy_vram", False),
+            "provider_id": info.get("provider_id", "local"),
+            "provider_name": info.get("provider_name", "本机 RTX 4060"),
+            "label": info.get("label", ""),
+            "badge": info.get("badge", ""),
         })
     return {"object": "list", "data": data}
 
@@ -259,26 +318,32 @@ async def chat_completions(req: ChatRequest):
 
     payload = req.model_dump(exclude_none=True)
 
-    # Cloud SiliconFlow backend (Zero local GPU VRAM, bypasses gpu.lock!)
-    if mdef["backend"] == "siliconflow":
-        sf_key = load_sf_key()
-        if not sf_key:
-            raise HTTPException(status_code=400, detail="尚未配置硅基流动 API Key，请在「连接」页填入硅基 Key")
-        payload["model"] = mdef["sf_model"]
-        sf_hdrs = {"Authorization": f"Bearer {sf_key}", "Content-Type": "application/json"}
+    # Unified Multi-Provider Cloud OpenAI-Compatible Backend (0 Local GPU VRAM, bypasses gpu.lock!)
+    if mdef["backend"] in ("cloud_openai", "siliconflow"):
+        c_key = mdef.get("api_key") or load_sf_key()
+        c_base = (mdef.get("base_url") or SF_BASE).rstrip("/")
+        c_model = mdef.get("remote_model") or mdef.get("sf_model")
+        pname = mdef.get("provider_name", "云端厂商")
+        if not c_key:
+            raise HTTPException(status_code=400, detail=f"尚未配置 {pname} API Key，请在「连接」页云端厂商中心填入")
+        payload["model"] = c_model
+        c_hdrs = {"Authorization": f"Bearer {c_key}", "Content-Type": "application/json"}
+        if mdef.get("provider_id") == "openrouter":
+            c_hdrs["HTTP-Referer"] = "https://github.com/zhongmo101/OmniStudio"
+            c_hdrs["X-Title"] = "OmniStudio"
         if req.stream:
-            async def _sf_stream():
+            async def _cloud_stream():
                 async with httpx.AsyncClient(timeout=180) as client:
-                    async with client.stream("POST", f"{SF_BASE}/chat/completions", json=payload, headers=sf_hdrs) as resp:
+                    async with client.stream("POST", f"{c_base}/chat/completions", json=payload, headers=c_hdrs) as resp:
                         async for chunk in resp.aiter_bytes():
                             yield chunk
-            return StreamingResponse(_sf_stream(), media_type="text/event-stream")
+            return StreamingResponse(_cloud_stream(), media_type="text/event-stream")
         async with httpx.AsyncClient(timeout=180) as client:
-            resp = await client.post(f"{SF_BASE}/chat/completions", json=payload, headers=sf_hdrs)
+            resp = await client.post(f"{c_base}/chat/completions", json=payload, headers=c_hdrs)
             if resp.status_code == 402:
-                raise HTTPException(status_code=402, detail="硅基流动账号余额不足 (HTTP 402)，请前往 cloud.siliconflow.cn 实名/充值或在「连接」页更换硅基 Key")
+                raise HTTPException(status_code=402, detail=f"{pname} 账号余额不足 (HTTP 402)，请前往官网充值/实名或在「连接」页切换其他厂商 Key")
             if resp.status_code >= 400:
-                raise HTTPException(status_code=resp.status_code, detail=f"硅基流动调用失败: {resp.text[:240]}")
+                raise HTTPException(status_code=resp.status_code, detail=f"{pname} 调用失败: {resp.text[:240]}")
             return JSONResponse(status_code=resp.status_code, content=resp.json())
 
     if mdef["backend"] == "ollama":
@@ -330,14 +395,18 @@ async def images_generations(req: ImageGenRequest, request: Request):
     w, h = _parse_size(req.size or "1024x1024")
     seed = req.seed if req.seed is not None else random.randint(1, 2_000_000_000)
 
-    # Cloud SiliconFlow Image Generation (Zero local GPU VRAM, bypasses gpu.lock!)
-    if mdef["backend"] == "siliconflow_img":
-        sf_key = load_sf_key()
-        if not sf_key:
-            raise HTTPException(status_code=400, detail="尚未配置硅基流动 API Key，请在「连接」页填入硅基 Key")
+    # Unified Cloud Image Generation (0 Local GPU VRAM, bypasses gpu.lock!)
+    if mdef["backend"] in ("cloud_image", "siliconflow_img"):
+        c_key = mdef.get("api_key") or load_sf_key()
+        c_base = (mdef.get("base_url") or SF_BASE).rstrip("/")
+        c_model = mdef.get("remote_model") or mdef.get("sf_model")
+        pname = mdef.get("provider_name", "云端生图")
+        if not c_key:
+            raise HTTPException(status_code=400, detail=f"尚未配置 {pname} API Key，请在「连接」页填入")
         t0 = time.time()
+        gpu.set_img_progress(True, 25, f"正在调用 {pname} 云端生成（零本机显存）...", req.model, 12.0, t0)
         sf_body: Dict[str, Any] = {
-            "model": mdef["sf_model"],
+            "model": c_model,
             "prompt": req.prompt,
             "image_size": f"{w}x{h}",
             "seed": seed,
@@ -347,30 +416,34 @@ async def images_generations(req: ImageGenRequest, request: Request):
             sf_body["negative_prompt"] = req.negative_prompt
         if req.steps:
             sf_body["num_inference_steps"] = req.steps
-        async with httpx.AsyncClient(timeout=180) as client:
-            resp = await client.post(
-                f"{SF_BASE}/images/generations",
-                json=sf_body,
-                headers={"Authorization": f"Bearer {sf_key}", "Content-Type": "application/json"},
-            )
-            if resp.status_code == 402:
-                raise HTTPException(status_code=402, detail="硅基流动账号余额不足 (HTTP 402)，请前往 cloud.siliconflow.cn 实名/充值或在「连接」页更换硅基 Key")
-            if resp.status_code >= 400:
-                raise HTTPException(status_code=resp.status_code, detail=f"硅基流动生图失败: {resp.text[:240]}")
-            sd = resp.json()
-            imgs = sd.get("images") or sd.get("data") or []
-            if not imgs:
-                raise HTTPException(status_code=502, detail="硅基流动未返回图片结果")
-            first = imgs[0]
-            out_path = OUTPUTS_DIR / f"sf_{secrets.token_hex(5)}.png"
-            if first.get("b64_json"):
-                out_path.write_bytes(base64.b64decode(first["b64_json"]))
-            elif first.get("url"):
-                ir = await client.get(first["url"])
-                ir.raise_for_status()
-                out_path.write_bytes(ir.content)
-            else:
-                raise HTTPException(status_code=502, detail="硅基流动返回格式异常")
+        try:
+            async with httpx.AsyncClient(timeout=180) as client:
+                resp = await client.post(
+                    f"{c_base}/images/generations",
+                    json=sf_body,
+                    headers={"Authorization": f"Bearer {c_key}", "Content-Type": "application/json"},
+                )
+                if resp.status_code == 402:
+                    raise HTTPException(status_code=402, detail=f"{pname} 账号余额不足 (HTTP 402)，请前往官网实名/充值或在「连接」页更换 Key")
+                if resp.status_code >= 400:
+                    raise HTTPException(status_code=resp.status_code, detail=f"{pname} 生图失败: {resp.text[:240]}")
+                sd = resp.json()
+                imgs = sd.get("images") or sd.get("data") or []
+                if not imgs:
+                    raise HTTPException(status_code=502, detail=f"{pname} 未返回图片结果")
+                gpu.set_img_progress(True, 85, "正在下载云端高清成图...", req.model, 12.0, t0)
+                first = imgs[0]
+                out_path = OUTPUTS_DIR / f"cloud_{secrets.token_hex(5)}.png"
+                if first.get("b64_json"):
+                    out_path.write_bytes(base64.b64decode(first["b64_json"]))
+                elif first.get("url"):
+                    ir = await client.get(first["url"])
+                    ir.raise_for_status()
+                    out_path.write_bytes(ir.content)
+                else:
+                    raise HTTPException(status_code=502, detail=f"{pname} 返回格式异常")
+        finally:
+            gpu.set_img_progress(False, 100, "完成", req.model)
         elapsed = round(time.time() - t0, 2)
         base_url = str(request.base_url).rstrip("/")
         item: Dict[str, Any] = {
@@ -520,8 +593,8 @@ async def kb_jobs_start(body: Dict[str, Any]):
         if scope not in ("yixue", "guji", "novels", "tcm_pdf", "av_transcript", "tianya_posts", "tianya_ebook", "tianya_pages", "pdf_books", "yiyao", "guyi", "pcb"):
             raise HTTPException(status_code=400, detail=f"Invalid scope: {scope}")
         cmd = [
-            str(Path.home()) + "/生图/ComfyUI/venv/bin/python",
-            str(Path.home()) + "/知识库/kb_v2/build_v2_index.py",
+            str(Path.home() / "生图/ComfyUI/venv/bin/python"),
+            str(Path.home() / "知识库/kb_v2/build_v2_index.py"),
             "--model", model, "--scopes", scope, "--batch-size", "8",
         ]
         name = f"向量化 {scope} ({model})"
@@ -529,8 +602,8 @@ async def kb_jobs_start(body: Dict[str, Any]):
         book = (body.get("book") or "中医诊断学").strip()
         max_p = int(body.get("max_pages") or 50)
         cmd = [
-            str(Path.home()) + "/agents-workspace/embed-venv/bin/python",
-            str(Path.home()) + "/知识库/kb_v2/batch_docling_tcm.py",
+            str(Path.home() / "agents-workspace/embed-venv/bin/python"),
+            str(Path.home() / "知识库/kb_v2/batch_docling_tcm.py"),
             "--book", book, "--max-pages-per-book", str(max_p),
         ]
         name = f"Docling OCR: {book} (上限 {max_p} 页)"
