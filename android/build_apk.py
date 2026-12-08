@@ -5,6 +5,7 @@ Zero-Gradle Native Android SDK APK Builder for OmniStudio Mobile v2.0.
 Uses aapt2 + javac + d8 + zipalign + apksigner directly (< 5 seconds!).
 """
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -13,17 +14,18 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-ROOT = Path(__file__).resolve().parent
-SDK = Path(os.environ.get("ANDROID_HOME", str(Path.home() / "Android/Sdk")))
+ROOT = Path.home() / "OmniStudio-Android"
+SDK = Path.home() / "Android/Sdk"
 BT = SDK / "build-tools" / "36.0.0"
 PLATFORM_JAR = SDK / "platforms" / "android-35" / "android.jar"
 
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
 KEYSTORE = ROOT / "omnistudio.keystore"
-API_KEY_FILE = Path(os.environ.get("OMNI_API_KEY_FILE", str(Path.home() / "model_hub/api_key.txt")))
-OUT_APK = DIST / "OmniStudio-v3.3.apk"
-COPY_APK = DIST / "OmniStudio-latest.apk"
+API_KEY_FILE = Path.home() / "model_hub/api_key.txt"
+OUT_APK = DIST / "OmniStudio-v3.5.apk"
+LATEST_APK = DIST / "OmniStudio-latest.apk"
+COPY_APK = Path.home() / "Documents/Antigravity/OmniStudio-v3.5.apk"
 
 
 def run(cmd, cwd=None):
@@ -67,9 +69,11 @@ def main():
 
     make_icons()
 
-    # Stage app.html with real default local API key injected
+    # Stage app.html with real default local API key + exact source web_hash injected
     api_key = API_KEY_FILE.read_text(encoding="utf-8").strip() if API_KEY_FILE.exists() else ""
-    html = (ROOT / "assets/app.html").read_text(encoding="utf-8").replace("__INJECT_API_KEY__", api_key)
+    raw_html = (ROOT / "assets/app.html").read_text(encoding="utf-8")
+    web_hash = hashlib.sha256(raw_html.encode("utf-8")).hexdigest()[:12]
+    html = raw_html.replace("__INJECT_API_KEY__", api_key).replace("__INJECT_WEB_HASH__", web_hash)
     (BUILD / "assets/app.html").write_text(html, encoding="utf-8")
 
     # 1. Compile resources with aapt2
@@ -120,7 +124,7 @@ def main():
             "-keystore", str(KEYSTORE),
             "-alias", "omnistudio",
             "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
-            "-storepass", os.environ.get("OMNI_KEYSTORE_PASS", "changeit-omnistudio"), "-keypass", os.environ.get("OMNI_KEYSTORE_PASS", "changeit-omnistudio"),
+            "-storepass", "omnistudio2026", "-keypass", "omnistudio2026",
             "-dname", "CN=OmniStudio, OU=OpenSource, O=OmniStudio, L=CN, ST=CN, C=CN",
         ])
 
@@ -128,14 +132,16 @@ def main():
         BT / "apksigner", "sign",
         "--ks", str(KEYSTORE),
         "--ks-key-alias", "omnistudio",
-        "--ks-pass", "pass:" + os.environ.get("OMNI_KEYSTORE_PASS", "changeit-omnistudio"),
-        "--key-pass", "pass:" + os.environ.get("OMNI_KEYSTORE_PASS", "changeit-omnistudio"),
+        "--ks-pass", "pass:omnistudio2026",
+        "--key-pass", "pass:omnistudio2026",
         "--out", str(OUT_APK),
         str(aligned_apk),
     ])
     run([BT / "apksigner", "verify", "--verbose", str(OUT_APK)])
+    shutil.copy2(OUT_APK, LATEST_APK)
     shutil.copy2(OUT_APK, COPY_APK)
     print(f"\n[SUCCESS] Built & signed APK: {OUT_APK} ({OUT_APK.stat().st_size/1024:.1f} KB)")
+    print(f"[LATEST]  {LATEST_APK}")
     print(f"[COPIED]  {COPY_APK}")
 
 

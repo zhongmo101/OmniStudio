@@ -57,10 +57,10 @@ IDLE_UNLOAD_SECONDS = int(os.environ.get("HUB_IDLE_UNLOAD_SEC", "300"))
 
 
 def find_ext_model_root() -> Path:
-    env_dir = os.environ.get("OMNI_MODELS_DIR")
-    if env_dir and Path(env_dir).is_dir():
-        return Path(env_dir)
-    return Path.home() / "models"
+    local_root = Path.home() / "models"
+    if (local_root / "LLM").is_dir() or (local_root / "ComfyUI").is_dir():
+        return local_root
+    return local_root
 
 
 def heal_ext_symlink() -> Path:
@@ -151,6 +151,40 @@ def build_local_catalog(ext_root: Path) -> Dict[str, dict]:
             "cfg": 1.0,
             "heavy_vram": True,
             "description": "极速预览 · Qwen-Image 2.1 INT8 (sd.cpp 4步)",
+        }
+
+    noctq_diff = comfy_diff / "NoctQ_V4_int8_convrot.safetensors"
+    if noctq_diff.exists() and SD_CLI.exists():
+        cat["img/noctq-v4"] = {
+            "id": "img/noctq-v4",
+            "kind": "image",
+            "backend": "sd_cpp",
+            "diffusion": str(noctq_diff),
+            "lora_dir": str(comfy_lora),
+            "lora_tag": " <lora:chatrlabs-omni-turbo-8step-fp32:1.0>",
+            "default_steps": 8,
+            "cfg": 1.0,
+            "heavy_vram": True,
+            "description": "NoctQ V4 INT8 · 无审查电影质感写实旗舰 (sd.cpp 8步)",
+        }
+
+    qwen_q5_diff = comfy_diff / "qwen-image-2.1-step90000-Q5_K_M.gguf"
+    if qwen_q5_diff.exists() and SD_CLI.exists():
+        omni_lora = comfy_lora / "chatrlabs-omni-lora-v0.1-bf16.safetensors"
+        q5_lora_tag = " <lora:chatrlabs-omni-turbo-8step-fp32:1.0>"
+        if omni_lora.exists():
+            q5_lora_tag += " <lora:chatrlabs-omni-lora-v0.1-bf16:0.8>"
+        cat["img/qwen21-q5-omni"] = {
+            "id": "img/qwen21-q5-omni",
+            "kind": "image",
+            "backend": "sd_cpp",
+            "diffusion": str(qwen_q5_diff),
+            "lora_dir": str(comfy_lora),
+            "lora_tag": q5_lora_tag,
+            "default_steps": 8,
+            "cfg": 1.0,
+            "heavy_vram": True,
+            "description": "Qwen-Image 2.1 Q5_K_M · Omni LoRA 增强版 (sd.cpp 8步)",
         }
 
     # 3. ComfyUI Image Models
@@ -506,7 +540,7 @@ class GPUManager:
 
     def generate_comfy_image_sync(self, model_id: str, prompt: str, neg: str, w: int, h: int, seed: int, steps: Optional[int]) -> Path:
         info = COMFY_MODELS[model_id]
-        est_map = {"img/anima-turbo": 22.0, "img/anima-aesthetic": 35.0, "img/flux3-klein": 50.0, "img/krea2-turbo-snofs": 80.0, "img/kromoss-dmd2": 95.0, "img/moss-sft-4step": 95.0}
+        est_map = {"img/anima-turbo": 22.0, "img/anima-aesthetic": 35.0, "img/flux3-klein": 55.0, "img/flux3-klein-uncensored": 85.0, "img/krea2-turbo-snofs": 80.0, "img/kromoss-dmd2": 95.0, "img/moss-sft-4step": 95.0}
         est_s = est_map.get(model_id, 55.0)
         t_start = time.time()
         self.set_img_progress(True, 12, "正在释放冲突显存并启动 ComfyUI 引擎...", model_id, est_s, t_start)
@@ -565,7 +599,7 @@ class GPUManager:
         t_start = time.time()
         self.set_img_progress(True, 12, "正在释放显存并准备 sd.cpp 引擎...", mdef["id"], est_s, t_start)
         self._prepare_slot_sync("sdcpp", heavy_vram=True)
-        self.set_img_progress(True, 32, "正在通过 Qwen-Image 2.1 INT8 扩散采样生成...", mdef["id"], est_s, t_start)
+        self.set_img_progress(True, 32, f"正在通过 {mdef['id']} (sd.cpp) 扩散采样生成...", mdef["id"], est_s, t_start)
         out_png = OUTPUTS_DIR / f"sdcpp_{uuid.uuid4().hex[:10]}.png"
         st = steps or mdef["default_steps"]
         full_prompt = prompt + mdef.get("lora_tag", "")

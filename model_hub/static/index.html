@@ -309,6 +309,23 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
 .img-prog-inline { display: none; flex-direction: column; gap: 6px; padding-top: 2px; }
 .img-prog-inline.show { display: flex; }
 
+/* OTA Auto-Update Banner & Card */
+.ota-banner {
+  display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 9px 14px; background: var(--accent-soft); border-bottom: 1px solid rgba(201,100,66,.28);
+  font-size: 13px; color: var(--text); flex-shrink: 0;
+}
+.ota-banner.show { display: flex; }
+.ota-badge {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700;
+  padding: 2px 8px; border-radius: 99px; background: var(--accent); color: #fff;
+}
+.ota-log { margin: 4px 0 0 18px; padding: 0; font-size: 12.5px; color: var(--text-2); line-height: 1.65; }
+.ota-meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.ota-meta-item { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.ota-meta-k { font-size: 11.5px; color: var(--text-3); }
+.ota-meta-v { font-size: 13.5px; font-weight: 700; margin-top: 3px; word-break: break-all; }
+
 /* Picker Source Filter Tabs (Local vs Cloud) */
 .pk-tabs { display: none; gap: 6px; padding: 10px 16px 2px; flex-shrink: 0; }
 .pk-tabs.show { display: flex; }
@@ -765,6 +782,18 @@ pre.console {
       </div>
     </header>
 
+    <!-- OTA UPDATE BANNER (auto-shown only when new UI hot-update or APK is available) -->
+    <div class="ota-banner" id="otaBanner">
+      <div class="row" style="gap:8px;min-width:0;flex:1">
+        <span class="ota-badge" id="otaBannerBadge">新版本</span>
+        <span id="otaBannerTxt" style="font-weight:600">发现 OmniStudio 新版本</span>
+      </div>
+      <div class="row" style="gap:6px">
+        <button class="btn-pri" id="otaBannerActBtn" style="padding:5px 12px;font-size:12.5px" onclick="otaQuickUpdate()">立即更新</button>
+        <button class="btn-sec" style="padding:5px 9px;font-size:12px" onclick="document.getElementById('otaBanner').classList.remove('show')">稍后</button>
+      </div>
+    </div>
+
     <!-- VIEW 1: CHAT / VISION / RAG -->
     <section id="view-chat" class="view active">
       <div class="chat-top">
@@ -1045,6 +1074,58 @@ pre.console {
                 <button class="btn-sec" onclick="importPairing()">导入并连接</button>
               </div>
             </div>
+          </div>
+
+          <!-- OTA AUTO-UPDATE CARD -->
+          <div class="card" style="grid-column:1/-1;display:flex;flex-direction:column;gap:12px">
+            <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+              <div>
+                <div style="font-size:16px;font-weight:700">应用版本与在线更新 (OTA)</div>
+                <div style="font-size:12.5px;color:var(--text-3);margin-top:2px">模型与界面改动支持「秒级热更新」（免重新下载 APK）；原生外壳更新支持应用内一键下载安装</div>
+              </div>
+              <div class="row" style="gap:8px">
+                <button class="btn-pri" id="otaCheckBtn" onclick="checkAppUpdate(false)">检查更新</button>
+                <button class="btn-sec" id="otaResetBtn" style="display:none" onclick="resetHotUpdate()">恢复内置界面</button>
+              </div>
+            </div>
+            <div class="ota-meta-grid">
+              <div class="ota-meta-item">
+                <div class="ota-meta-k">当前客户端外壳</div>
+                <div class="ota-meta-v" id="otaLocalApk">--</div>
+              </div>
+              <div class="ota-meta-item">
+                <div class="ota-meta-k">当前界面版本</div>
+                <div class="ota-meta-v" id="otaLocalWeb">--</div>
+              </div>
+              <div class="ota-meta-item">
+                <div class="ota-meta-k">服务端最新版本</div>
+                <div class="ota-meta-v" id="otaServerVer">点击「检查更新」获取</div>
+              </div>
+              <div class="ota-meta-item">
+                <div class="ota-meta-k">更新状态</div>
+                <div class="ota-meta-v" id="otaStatusTxt">待检测</div>
+              </div>
+            </div>
+            <div id="otaProgWrap" style="display:none;flex-direction:column;gap:6px">
+              <div class="row" style="justify-content:space-between;font-size:12.5px">
+                <span id="otaProgMsg">正在下载更新...</span>
+                <span id="otaProgPct" style="font-weight:700;color:var(--accent)">0%</span>
+              </div>
+              <div class="img-prog-bar-wrap"><div class="img-prog-bar-fill" id="otaProgFill"></div></div>
+            </div>
+            <div class="row" id="otaActRow" style="gap:8px;flex-wrap:wrap;display:none">
+              <button class="btn-pri" id="otaHotBtn" style="display:none" onclick="applyHotUpdate()">一键热更新界面（0.5秒生效 · 免装 APK）</button>
+              <button class="btn-sec" id="otaApkBtn" style="display:none" onclick="downloadApkUpdate()">在线下载并安装新版 APK</button>
+            </div>
+            <div id="otaChangelogWrap" style="display:none">
+              <div style="font-size:12px;font-weight:700;color:var(--text-2)">本次更新内容</div>
+              <ul class="ota-log" id="otaChangelog"></ul>
+            </div>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-2);cursor:pointer">
+              <input type="checkbox" id="otaAutoChk" style="width:auto" onchange="storeSet('omni_ota_auto', this.checked ? '1' : '0')" /> 启动时自动检测界面热更新与新版 APK
+            </label>
+          </div>
+
           <div class="card" style="grid-column:1/-1;display:flex;flex-direction:column;gap:12px">
             <div class="row" style="justify-content:space-between">
               <div>
@@ -1170,6 +1251,7 @@ pre.console {
 
 <script>
 const DEFAULT_API_KEY = "__INJECT_API_KEY__";
+const BUNDLED_WEB_HASH = "__INJECT_WEB_HASH__";
 const ROLES = {
   "": "",
   tcm: "你是严谨的资深中医临床与文献专家，回答注重《中医诊断学》《伤寒论》《内经》理法方药。",
@@ -1250,21 +1332,24 @@ const MODEL_META_OVERRIDES = {
   "sf/Qwen/Qwen2.5-7B-Instruct":              { title: "硅基 · Qwen2.5-7B",        badge: "长期免费", group: "硅基流动 · 免费云端（零显存）", desc: "经典长期免费轻量模型，首字延迟极低", tags: ["官方免费", "极速", "零显存"], tone: "sage", icon: "spark" },
   "sf/tencent/Hunyuan-MT-7B":                 { title: "硅基 · 混元翻译 MT-7B",    badge: "免费翻译", group: "硅基流动 · 免费云端（零显存）", desc: "腾讯混元专精多语言高质量互译（零显存）", tags: ["免费翻译", "多语言", "零显存"], tone: "slate", icon: "globe" },
 
-  "img/qwen21-int8-turbo8": { title: "Qwen-Image 2.1 · 8步旗舰", badge: "总冠军 #1", group: "中文海报与全能旗舰", desc: "生图总冠军 #1 · 中文烫金汉字零错字、海报与写实全能", tags: ["总冠军 #1", "中文汉字", "8步", "sd.cpp"], tone: "terra", icon: "art" },
-  "img/qwen21-int8-turbo4": { title: "Qwen-Image 2.1 · 4步极速", badge: "4步预览",   group: "中文海报与全能旗舰", desc: "4 步极速出图，适合快速验证构图、字效与多轮草图迭代", tags: ["极速草图", "中文汉字", "4步", "sd.cpp"], tone: "amber", icon: "spark" },
-  "img/krea2-turbo-snofs":  { title: "Krea-2 Turbo · 胶片写实",  badge: "写实 #1",   group: "摄影写实与艺术油画", desc: "柯达 35mm 胶片质感人像 #1 · 自然肤质与电影感布光", tags: ["摄影 #1", "8步", "ComfyUI"], tone: "sage",  icon: "cam" },
-  "img/kromoss-dmd2":       { title: "Kromoss DMD2 · 油画时尚",  badge: "油画",      group: "摄影写实与艺术油画", desc: "巴洛克古典油画、肖像质感与高定时装大片表现极佳", tags: ["油画艺术", "8步", "ComfyUI"], tone: "plum",  icon: "art" },
-  "img/moss-sft-4step":     { title: "MOSS-Image SFT · 4步写实", badge: "4步写实",   group: "摄影写实与艺术油画", desc: "4 步高效写实人像与自然柔和光影，速度与真实感均衡", tags: ["4步写实", "自然光影", "ComfyUI"], tone: "slate", icon: "cam" },
-  "img/flux3-klein":        { title: "FLUX.3 Klein · 赛博霓虹",  badge: "英文文字",  group: "摄影写实与艺术油画", desc: "精准英文霓虹招牌渲染、赛博街景与写实材质光影", tags: ["英文招牌", "16步", "ComfyUI"], tone: "slate", icon: "cam" },
-  "img/anima-aesthetic":    { title: "Anima Aesthetic v1.1",     badge: "二次元 #1", group: "二次元与动漫插画",   desc: "Pixiv 厚涂二次元插画 #1 · 精细光影与构图美学", tags: ["二次元 #1", "24步", "ComfyUI"], tone: "terra", icon: "art" },
-  "img/anima-turbo":        { title: "Anima Turbo v1.2b",        badge: "15s 极速",  group: "二次元与动漫插画",   desc: "约 15~23 秒极速二次元抽卡，画风稳定适合批量灵感探索", tags: ["15s 抽卡", "8步", "ComfyUI"], tone: "amber", icon: "spark" },
+  "img/qwen21-int8-turbo8":     { title: "Qwen-Image 2.1 · 8步旗舰",     badge: "总冠军 #1",  group: "中文海报与全能旗舰", desc: "生图总冠军 #1 · 中文烫金汉字零错字、海报与写实全能", tags: ["总冠军 #1", "中文汉字", "8步", "sd.cpp"], tone: "terra", icon: "art" },
+  "img/noctq-v4":               { title: "NoctQ V4 · 无审查写实旗舰",    badge: "新增旗舰",   group: "中文海报与全能旗舰", desc: "Noctaluna NoctQ V4 INT8 · 无审查电影光影与精细肤质写实旗舰", tags: ["新增旗舰", "无审查", "8步", "sd.cpp"], tone: "plum", icon: "art" },
+  "img/qwen21-q5-omni":         { title: "Qwen-Image 2.1 Q5 · Omni",    badge: "Omni 增强",  group: "中文海报与全能旗舰", desc: "Q5_K_M 轻量量化 + Omni LoRA v0.1 增强版，细节与构图更丰富", tags: ["Q5_K_M", "Omni LoRA", "8步", "sd.cpp"], tone: "terra", icon: "spark" },
+  "img/qwen21-int8-turbo4":     { title: "Qwen-Image 2.1 · 4步极速",     badge: "4步预览",    group: "中文海报与全能旗舰", desc: "4 步极速出图，适合快速验证构图、字效与多轮草图迭代", tags: ["极速草图", "中文汉字", "4步", "sd.cpp"], tone: "amber", icon: "spark" },
+  "img/krea2-turbo-snofs":      { title: "Krea-2 Turbo · 胶片写实",      badge: "写实 #1",    group: "摄影写实与艺术油画", desc: "柯达 35mm 胶片质感人像 #1 · 自然肤质与电影感布光", tags: ["摄影 #1", "8步", "ComfyUI"], tone: "sage",  icon: "cam" },
+  "img/flux3-klein-uncensored": { title: "FLUX.3 Klein · 无审查 Q8 编码", badge: "无审查版",   group: "摄影写实与艺术油画", desc: "FLUX.3 Klein AD-Q5_K + Uncensored 4B Q8_0 文本编码器，高精无审查写实", tags: ["AD-Q5_K", "无审查 TE", "16步", "ComfyUI"], tone: "plum", icon: "cam" },
+  "img/flux3-klein":            { title: "FLUX.3 Klein Q5 · 赛博霓虹",   badge: "升级 Q5_K",  group: "摄影写实与艺术油画", desc: "已升级 AD-Q5_K 高精度版 · 精准英文霓虹招牌渲染、赛博街景与写实光影", tags: ["AD-Q5_K", "英文招牌", "16步", "ComfyUI"], tone: "slate", icon: "cam" },
+  "img/kromoss-dmd2":           { title: "Kromoss DMD2 · 油画时尚",      badge: "油画",       group: "摄影写实与艺术油画", desc: "巴洛克古典油画、肖像质感与高定时装大片表现极佳", tags: ["油画艺术", "8步", "ComfyUI"], tone: "plum",  icon: "art" },
+  "img/moss-sft-4step":         { title: "MOSS-Image SFT · 4步写实",     badge: "4步写实",    group: "摄影写实与艺术油画", desc: "4 步高效写实人像与自然柔和光影，速度与真实感均衡", tags: ["4步写实", "自然光影", "ComfyUI"], tone: "slate", icon: "cam" },
+  "img/anima-aesthetic":        { title: "Anima Aesthetic v1.1",         badge: "二次元 #1",  group: "二次元与动漫插画",   desc: "Pixiv 厚涂二次元插画 #1 · 精细光影与构图美学", tags: ["二次元 #1", "24步", "ComfyUI"], tone: "terra", icon: "art" },
+  "img/anima-turbo":            { title: "Anima Turbo v1.2b",            badge: "15s 极速",   group: "二次元与动漫插画",   desc: "约 15~23 秒极速二次元抽卡，画风稳定适合批量灵感探索", tags: ["15s 抽卡", "8步", "ComfyUI"], tone: "amber", icon: "spark" },
 
   "sf-img/Kwai-Kolors/Kolors":        { title: "硅基 · 快手可图 Kolors",   badge: "官方免费", group: "硅基流动 · 免费云端（零显存）", desc: "官方免费中文文生图模型，挂机刷库期间零显存过渡出图", tags: ["官方免费", "中文生图", "零显存"], tone: "sage", icon: "globe" }
 };
 
 const PICKERS = {
   chatModel: { title: "选择对话与识图模型", sub: "自动调度 RTX 4060 8G 显存互斥槽位", searchable: true, items: [] },
-  imgModel:  { title: "选择 AI 生图模型",   sub: "统一融合 ComfyUI 与 sd.cpp 全部 8 款主力模型", searchable: true, items: [] },
+  imgModel:  { title: "选择 AI 生图模型",   sub: "统一融合 ComfyUI、sd.cpp 与云端全部主力模型", searchable: true, items: [] },
   roleSel: {
     title: "选择系统角色预设", sub: "为当前对话注入专属专家提示词", searchable: false,
     items: [
@@ -1501,7 +1586,7 @@ function initConfig() {
 function saveCfg() { storeSet("omni_cfg_v3", JSON.stringify(cfg)); }
 function curProf() { return cfg.profiles[cfg.active] || Object.values(cfg.profiles)[0]; }
 
-function apiCall(method, path, bodyObj = null, timeoutSec = null, binaryBase64 = false) {
+function apiCall(method, path, bodyObj = null, timeoutSec = null, binaryBase64 = false, rawText = false) {
   const p = curProf();
   let base = (p.base_url || "").trim().replace(/\/+$/, "");
   if (base.endsWith("/v1")) base = base.slice(0, -3);
@@ -1516,7 +1601,7 @@ function apiCall(method, path, bodyObj = null, timeoutSec = null, binaryBase64 =
       const id = "r" + (reqSeq++);
       pendingHttp[id] = { resolve, reject };
       OmniAndroid.httpAsync(id, method, url, JSON.stringify(headers), body, tms, !!p.ignore_ssl, !!binaryBase64);
-    }).then(r => binaryBase64 ? r.text : JSON.parse(r.text));
+    }).then(r => (binaryBase64 || rawText) ? r.text : JSON.parse(r.text));
   }
   return fetch(url, { method, headers, body: method === "GET" ? undefined : body })
     .then(async r => {
@@ -1525,6 +1610,7 @@ function apiCall(method, path, bodyObj = null, timeoutSec = null, binaryBase64 =
         const blob = await r.blob();
         return new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result.split(",")[1]); fr.readAsDataURL(blob); });
       }
+      if (rawText) return r.text();
       return r.json();
     });
 }
@@ -1536,7 +1622,7 @@ function goView(v) {
   target.classList.add("active");
   document.querySelectorAll(".nav-item, .mob-tab").forEach(el => el.classList.toggle("active", el.dataset.v === v));
   if (v === "image") loadImgHistory();
-  if (v === "settings") { renderProfiles(); loadSfStatus(); }
+  if (v === "settings") { renderProfiles(); loadSfStatus(); renderOtaLocalMeta(); }
 }
 
 // Sessions & Searchable History Drawer
@@ -1870,8 +1956,9 @@ async function connectAll() {
       "sf/THUDM/GLM-4-9B-0414","sf/THUDM/GLM-Z1-9B-0414","sf/Qwen/Qwen2.5-7B-Instruct","sf/tencent/Hunyuan-MT-7B"
     ];
     const imgOrder = [
-      "img/qwen21-int8-turbo8","img/qwen21-int8-turbo4","img/krea2-turbo-snofs","img/kromoss-dmd2",
-      "img/moss-sft-4step","img/flux3-klein","img/anima-aesthetic","img/anima-turbo",
+      "img/qwen21-int8-turbo8","img/noctq-v4","img/qwen21-q5-omni","img/qwen21-int8-turbo4",
+      "img/krea2-turbo-snofs","img/flux3-klein-uncensored","img/flux3-klein","img/kromoss-dmd2",
+      "img/moss-sft-4step","img/anima-aesthetic","img/anima-turbo",
       "sf-img/Kwai-Kolors/Kolors"
     ];
     const sortBy = (arr, order) => arr.sort((a, b) => {
@@ -1953,7 +2040,7 @@ async function genImage() {
   const st = document.getElementById("imgStatus");
   btn.disabled = true;
   const tStart = Date.now();
-  const estMap = { "img/anima-turbo": 22, "img/anima-aesthetic": 35, "img/flux3-klein": 50, "img/qwen21-int8-turbo4": 45, "img/qwen21-int8-turbo8": 60, "img/krea2-turbo-snofs": 80, "img/kromoss-dmd2": 95, "img/moss-sft-4step": 95, "sf-img/Kwai-Kolors/Kolors": 12 };
+  const estMap = { "img/anima-turbo": 22, "img/anima-aesthetic": 35, "img/flux3-klein": 55, "img/flux3-klein-uncensored": 85, "img/qwen21-int8-turbo4": 45, "img/qwen21-int8-turbo8": 60, "img/noctq-v4": 60, "img/qwen21-q5-omni": 60, "img/krea2-turbo-snofs": 80, "img/kromoss-dmd2": 95, "img/moss-sft-4step": 95, "sf-img/Kwai-Kolors/Kolors": 12 };
   let curEst = estMap[model] || 45;
   let curPct = 6;
   let curStage = "正在连接引擎与调度显存...";
@@ -2334,9 +2421,198 @@ function importPairing() {
   } catch (e) { toast("JSON 解析失败"); }
 }
 
+// OTA Auto-Update (Web Hot-Update + Android APK In-App Updater)
+let lastOtaInfo = null;
+
+function getLocalAppInfo() {
+  const bundledHash = BUNDLED_WEB_HASH.startsWith("__INJECT") ? "" : BUNDLED_WEB_HASH;
+  if (hasBridge && typeof OmniAndroid.getAppInfo === "function") {
+    try {
+      const info = JSON.parse(OmniAndroid.getAppInfo());
+      return {
+        platform: "android",
+        versionName: info.versionName || "3.5.0",
+        versionCode: Number(info.versionCode || 0),
+        usingLiveBundle: !!info.usingLiveBundle,
+        webHash: (info.usingLiveBundle && info.webHash) ? info.webHash : bundledHash,
+        webVersion: info.usingLiveBundle ? (info.webVersion || "热更新") : "内置版",
+      };
+    } catch (e) {}
+  }
+  if (hasBridge) {
+    // Older v3.4 APK shell without native OTA bridge
+    return { platform: "android-legacy", versionName: "3.4.0", versionCode: 7, usingLiveBundle: false, webHash: bundledHash, webVersion: "内置版" };
+  }
+  const isHttp = location.protocol.startsWith("http");
+  return {
+    platform: isHttp ? "web" : "desktop",
+    versionName: isHttp ? "网页实时版" : "桌面 HTML 版",
+    versionCode: 9999,
+    usingLiveBundle: false,
+    webHash: bundledHash,
+    webVersion: isHttp ? "直连服务端最新" : "本地桌面版",
+  };
+}
+
+function renderOtaLocalMeta() {
+  const loc = getLocalAppInfo();
+  const elApk = document.getElementById("otaLocalApk");
+  const elWeb = document.getElementById("otaLocalWeb");
+  const elReset = document.getElementById("otaResetBtn");
+  const elAuto = document.getElementById("otaAutoChk");
+  if (elApk) elApk.textContent = loc.platform.startsWith("android") ? `v${loc.versionName} (Build ${loc.versionCode})` : loc.versionName;
+  if (elWeb) elWeb.textContent = loc.webHash ? `${loc.webVersion} · ${loc.webHash.slice(0, 8)}` : loc.webVersion;
+  if (elReset) elReset.style.display = (loc.platform === "android" && loc.usingLiveBundle) ? "" : "none";
+  if (elAuto) elAuto.checked = storeGet("omni_ota_auto") !== "0";
+}
+
+window.__omniApkProgress = function(pct, msg) {
+  const wrap = document.getElementById("otaProgWrap");
+  const fill = document.getElementById("otaProgFill");
+  const mEl = document.getElementById("otaProgMsg");
+  const pEl = document.getElementById("otaProgPct");
+  if (!wrap) return;
+  wrap.style.display = "flex";
+  if (pct < 0) {
+    if (mEl) mEl.textContent = msg || "下载失败";
+    if (pEl) pEl.textContent = "失败";
+    toast(msg || "APK 下载失败");
+    return;
+  }
+  if (fill) fill.style.width = Math.max(4, Math.min(100, pct)) + "%";
+  if (mEl) mEl.textContent = msg || "正在下载...";
+  if (pEl) pEl.textContent = pct + "%";
+};
+
+async function checkAppUpdate(silent = false) {
+  renderOtaLocalMeta();
+  const btn = document.getElementById("otaCheckBtn");
+  const stEl = document.getElementById("otaStatusTxt");
+  const svEl = document.getElementById("otaServerVer");
+  const actRow = document.getElementById("otaActRow");
+  const hotBtn = document.getElementById("otaHotBtn");
+  const apkBtn = document.getElementById("otaApkBtn");
+  const clWrap = document.getElementById("otaChangelogWrap");
+  const clEl = document.getElementById("otaChangelog");
+  if (!silent && btn) { btn.disabled = true; btn.textContent = "检测中..."; }
+  try {
+    const info = await apiCall("GET", "/app/version", null, 12);
+    lastOtaInfo = info;
+    const loc = getLocalAppInfo();
+    const apkKb = info.apk_size ? ` (${(info.apk_size / 1024).toFixed(0)} KB)` : "";
+    if (svEl) svEl.textContent = `APK v${info.apk_version} · UI ${info.web_version || info.web_hash}`;
+    if (clEl && Array.isArray(info.changelog) && info.changelog.length) {
+      clEl.innerHTML = info.changelog.map(x => `<li>${esc(x)}</li>`).join("");
+      if (clWrap) clWrap.style.display = "";
+    }
+
+    const hasApkUp = loc.platform.startsWith("android") && info.apk_available && Number(info.apk_version_code || 0) > loc.versionCode;
+    const hasWebUp = loc.platform === "android" && !!info.web_hash && info.web_hash !== loc.webHash;
+    const canDownloadApk = !!info.apk_available;
+
+    if (actRow) actRow.style.display = (hasWebUp || hasApkUp || (!loc.platform.startsWith("android") && canDownloadApk)) ? "flex" : "none";
+    if (hotBtn) hotBtn.style.display = hasWebUp ? "" : "none";
+    if (apkBtn) {
+      apkBtn.style.display = (hasApkUp || (!loc.platform.startsWith("android") && canDownloadApk)) ? "" : "none";
+      apkBtn.textContent = hasApkUp
+        ? `在线下载并安装新版 APK v${info.apk_version}${apkKb}`
+        : `下载最新安卓 APK v${info.apk_version}${apkKb}`;
+    }
+
+    const banner = document.getElementById("otaBanner");
+    const bTxt = document.getElementById("otaBannerTxt");
+    const bBadge = document.getElementById("otaBannerBadge");
+    const bAct = document.getElementById("otaBannerActBtn");
+
+    if (hasApkUp) {
+      if (stEl) stEl.textContent = `发现新版 APK v${info.apk_version}`;
+      if (banner && bTxt && bBadge && bAct) {
+        bBadge.textContent = `v${info.apk_version}`;
+        bTxt.textContent = `发现 OmniStudio 新版安装包 v${info.apk_version}，支持一键在线安装`;
+        bAct.textContent = "在线更新 APK";
+        bAct.dataset.mode = "apk";
+        banner.classList.add("show");
+      }
+      if (!silent) toast(`发现新版 APK v${info.apk_version}`);
+    } else if (hasWebUp) {
+      if (stEl) stEl.textContent = `发现界面热更新 (${info.web_version})`;
+      if (banner && bTxt && bBadge && bAct) {
+        bBadge.textContent = "热更新";
+        bTxt.textContent = `发现新版界面与模型列表（${info.web_version}），0.5 秒生效免重装 APK`;
+        bAct.textContent = "立即热更新";
+        bAct.dataset.mode = "hot";
+        banner.classList.add("show");
+      }
+      if (!silent) toast("发现界面热更新，点击即可秒级更新！");
+    } else {
+      if (stEl) stEl.textContent = "已是最新版本";
+      if (banner) banner.classList.remove("show");
+      if (!silent) toast("当前已是最新版本");
+    }
+  } catch (e) {
+    if (stEl) stEl.textContent = "检测失败";
+    if (!silent) toast("检查更新失败: " + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "检查更新"; }
+  }
+}
+
+function otaQuickUpdate() {
+  const mode = document.getElementById("otaBannerActBtn")?.dataset.mode;
+  if (mode === "apk") downloadApkUpdate();
+  else applyHotUpdate();
+}
+
+async function applyHotUpdate() {
+  if (!hasBridge || typeof OmniAndroid.applyWebUpdate !== "function") {
+    toast("当前外壳版本较旧，请先在线更新一次 APK v3.5 开启热更新能力");
+    if (lastOtaInfo && lastOtaInfo.apk_available) downloadApkUpdate();
+    return;
+  }
+  const btn = document.getElementById("otaHotBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "正在拉取最新界面..."; }
+  try {
+    const info = lastOtaInfo || await apiCall("GET", "/app/version", null, 12);
+    const html = await apiCall("GET", "/app/bundle", null, 30, false, true);
+    const res = OmniAndroid.applyWebUpdate(html, info.web_hash || "", info.web_version || "");
+    if (!String(res).startsWith("OK")) {
+      throw new Error(res);
+    }
+  } catch (e) {
+    toast("热更新失败: " + e.message);
+    if (btn) { btn.disabled = false; btn.textContent = "一键热更新界面（0.5秒生效 · 免装 APK）"; }
+  }
+}
+
+function resetHotUpdate() {
+  if (hasBridge && typeof OmniAndroid.resetWebUpdate === "function") {
+    OmniAndroid.resetWebUpdate();
+  }
+}
+
+function downloadApkUpdate() {
+  const p = curProf();
+  let base = (p.base_url || "").trim().replace(/\/+$/, "");
+  if (base.endsWith("/v1")) base = base.slice(0, -3);
+  const apkUrl = base + "/app/apk";
+  if (hasBridge && typeof OmniAndroid.downloadAndInstallApk === "function") {
+    const headers = Object.assign({}, p.custom_headers || {});
+    if (p.api_key) headers["Authorization"] = "Bearer " + p.api_key;
+    window.__omniApkProgress(5, "正在准备下载新版 APK...");
+    OmniAndroid.downloadAndInstallApk(apkUrl, JSON.stringify(headers), !!p.ignore_ssl);
+    goView("settings");
+    return;
+  }
+  // Web / Desktop / Legacy APK fallback: direct authenticated download URL
+  const dlUrl = apkUrl + (p.api_key ? ("?token=" + encodeURIComponent(p.api_key)) : "");
+  window.open(dlUrl, "_blank");
+  toast("已开始下载最新 APK 安装包");
+}
+
 document.getElementById("chatInput").addEventListener("keydown", e => { if (e.ctrlKey && e.key === "Enter") sendChat(); });
 ["roleSel","ragScope","kbScope","edMode"].forEach(id => { const el = document.getElementById(id); if (el) setPickerVal(id, el.value); });
-initConfig(); initSessions(); renderSessions(); renderChat(); renderProfiles(); connectAll(); loadSfStatus();
+initConfig(); initSessions(); renderSessions(); renderChat(); renderProfiles(); renderOtaLocalMeta(); connectAll(); loadSfStatus();
+setTimeout(() => { if (storeGet("omni_ota_auto") !== "0") checkAppUpdate(true); }, 1800);
 setInterval(refreshHealth, 8000);
 </script>
 </body>

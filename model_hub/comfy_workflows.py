@@ -15,8 +15,28 @@ DEFAULT_NEG = (
 
 def wf_flux3_klein(prefix, pos, neg, w, h, seed, steps=16):
     return {
-        "1": _node("UnetLoaderGGUF", unet_name="flux-3-image-klein-UD-Q4_K_XL.gguf"),
+        "1": _node("UnetLoaderGGUF", unet_name="FLUX-3-Image-Klein-AD-Q5_K.gguf"),
         "2": _node("CLIPLoader", clip_name="qwen3vl_4b_int8_convrot.safetensors", type="flux3", device="default"),
+        "3": _node("VAELoader", vae_name="flux2-vae.safetensors"),
+        "4": _node("CLIPTextEncode", text=pos, clip=["2", 0]),
+        "5": _node("ConditioningZeroOut", conditioning=["4", 0]),
+        "6": _node("EmptyFlux2LatentImage", width=w, height=h, batch_size=1),
+        "7": _node("Flux2Scheduler", steps=steps, width=w, height=h),
+        "8": _node("KSamplerSelect", sampler_name="euler"),
+        "9": _node("CFGGuider", model=["1", 0], positive=["4", 0], negative=["5", 0], cfg=1.0),
+        "10": _node("RandomNoise", noise_seed=seed),
+        "11": _node("SamplerCustomAdvanced", noise=["10", 0], guider=["9", 0],
+                    sampler=["8", 0], sigmas=["7", 0], latent_image=["6", 0]),
+        "12": _node("VAEDecodeTiled", samples=["11", 0], vae=["3", 0],
+                    tile_size=384, overlap=64, temporal_size=64, temporal_overlap=8),
+        "13": _node("SaveImage", filename_prefix=prefix, images=["12", 0]),
+    }
+
+
+def wf_flux3_klein_uncensored(prefix, pos, neg, w, h, seed, steps=16):
+    return {
+        "1": _node("UnetLoaderGGUF", unet_name="FLUX-3-Image-Klein-AD-Q5_K.gguf"),
+        "2": _node("CLIPLoaderGGUF", clip_name="Qwen3-VL-4B-Instruct-Uncensored-Q8_0.gguf", type="flux3"),
         "3": _node("VAELoader", vae_name="flux2-vae.safetensors"),
         "4": _node("CLIPTextEncode", text=pos, clip=["2", 0]),
         "5": _node("ConditioningZeroOut", conditioning=["4", 0]),
@@ -107,10 +127,16 @@ def wf_moss_sft_4step(prefix, pos, neg, w, h, seed, steps=4):
 
 COMFY_MODELS = {
     "img/flux3-klein": {
-        "name": "FLUX.3-Image-Klein (UD-Q4_K_XL)",
+        "name": "FLUX.3-Image-Klein (AD-Q5_K)",
         "default_steps": 16,
         "heavy_vram": False,
         "builder": lambda p, pos, neg, w, h, s, st: wf_flux3_klein(p, pos, neg, w, h, s, st or 16),
+    },
+    "img/flux3-klein-uncensored": {
+        "name": "FLUX.3-Klein Q5 + Uncensored Q8 TE (无审查赛博/写实)",
+        "default_steps": 16,
+        "heavy_vram": True,
+        "builder": lambda p, pos, neg, w, h, s, st: wf_flux3_klein_uncensored(p, pos, neg, w, h, s, st or 16),
     },
     "img/krea2-turbo-snofs": {
         "name": "Krea-2-Turbo + SNOFS v1.4 (写实摄影#1)",

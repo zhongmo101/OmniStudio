@@ -13,9 +13,11 @@ Aggregates:
 
 import asyncio
 import base64
+import hashlib
 import json
 import os
 import random
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -25,7 +27,7 @@ from typing import Any, Dict, List, Optional, Union
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -166,7 +168,123 @@ async def web_console():
 
 @app.get("/health")
 async def health():
-    return {"ok": True, "service": "model-hub", "version": "2.0.0", "vram": gpu.status_dict()}
+    return {"ok": True, "service": "model-hub", "version": "3.5.0", "vram": gpu.status_dict()}
+
+
+ANDROID_DIR = Path(os.environ.get("OMNI_ANDROID_DIR", str(Path.home() / "OmniStudio-Android")))
+APP_CHANGELOG = [
+    "新增内置 OTA 自动更新：界面热更新 0.5 秒生效（免重装 APK），原生外壳支持一键下载安装",
+    "新增 NoctQ V4 INT8、FLUX.3 Klein Uncensored Q8、Qwen-Image 2.1 Q5 Omni 三大本地生图旗舰",
+    "FLUX.3 Klein 升级为 AD-Q5_K 高精度版，支持 8 家云端厂商在线拉取最新模型",
+]
+
+
+def _get_latest_apk_info() -> dict:
+    manifest = ANDROID_DIR / "AndroidManifest.xml"
+    v_name, v_code = "3.5.0", 8
+    if manifest.exists():
+        txt = manifest.read_text(encoding="utf-8", errors="ignore")
+        m_name = re.search(r'android:versionName="([^"]+)"', txt)
+        m_code = re.search(r'android:versionCode="(\d+)"', txt)
+        if m_name:
+            v_name = m_name.group(1)
+        if m_code:
+            v_code = int(m_code.group(1))
+
+    dist = ANDROID_DIR / "dist"
+    apk_path = None
+    if dist.exists():
+        latest_link = dist / "OmniStudio-latest.apk"
+        if latest_link.exists():
+            apk_path = latest_link.resolve()
+        else:
+            apks = sorted(dist.glob("OmniStudio-v*.apk"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if apks:
+                apk_path = apks[0]
+
+    apk_size = 0
+    apk_sha = ""
+    apk_name = f"OmniStudio-v{v_name}.apk"
+    if apk_path and apk_path.exists():
+        raw = apk_path.read_bytes()
+        apk_size = len(raw)
+        apk_sha = hashlib.sha256(raw).hexdigest()[:16]
+        apk_name = apk_path.name
+    return {
+        "apk_path": apk_path,
+        "apk_version": v_name,
+        "apk_version_code": v_code,
+        "apk_filename": apk_name,
+        "apk_size": apk_size,
+        "apk_sha256": apk_sha,
+    }
+
+
+def _get_web_bundle_info() -> dict:
+    idx = STATIC_DIR / "index.html"
+    if not idx.exists():
+        return {"web_hash": "", "web_version": "", "web_size": 0}
+    raw = idx.read_bytes()
+    h = hashlib.sha256(raw).hexdigest()[:12]
+    mt = time.strftime("%Y-%m-%d %H:%M", time.localtime(idx.stat().st_mtime))
+    return {"web_hash": h, "web_version": mt, "web_size": len(raw)}
+
+
+@app.get("/app/version", dependencies=[Depends(verify_auth)])
+async def app_version():
+    apk = _get_latest_apk_info()
+    web = _get_web_bundle_info()
+    return {
+        "ok": True,
+        "app_name": "OmniStudio",
+        "apk_version": apk["apk_version"],
+        "apk_version_code": apk["apk_version_code"],
+        "apk_filename": apk["apk_filename"],
+        "apk_size": apk["apk_size"],
+        "apk_sha256": apk["apk_sha256"],
+        "apk_available": bool(apk["apk_path"] and apk["apk_path"].exists()),
+        "apk_url": "/app/apk",
+        "web_hash": web["web_hash"],
+        "web_version": web["web_version"],
+        "web_size": web["web_size"],
+        "web_url": "/app/bundle",
+        "changelog": APP_CHANGELOG,
+    }
+
+
+@app.get("/app/bundle", dependencies=[Depends(verify_auth)])
+async def app_bundle():
+    idx = STATIC_DIR / "index.html"
+    if not idx.exists():
+        raise HTTPException(status_code=404, detail="Web bundle not found")
+    raw = idx.read_text(encoding="utf-8")
+    web_hash = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+    patched = raw.replace("__INJECT_WEB_HASH__", web_hash)
+    return PlainTextResponse(patched, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/app/apk")
+async def app_download_apk(
+    token: Optional[str] = None,
+    authorization: Optional[str] = Header(default=None),
+    x_api_key: Optional[str] = Header(default=None),
+):
+    tok = (token or "").strip()
+    if not tok and authorization and authorization.lower().startswith("bearer "):
+        tok = authorization[7:].strip()
+    elif not tok and x_api_key:
+        tok = x_api_key.strip()
+    if not tok or not secrets.compare_digest(tok, API_KEY):
+        raise HTTPException(status_code=401, detail="Invalid or missing API Key")
+    apk = _get_latest_apk_info()
+    if not apk["apk_path"] or not apk["apk_path"].exists():
+        raise HTTPException(status_code=404, detail="APK build not found on server")
+    return FileResponse(
+        path=str(apk["apk_path"]),
+        media_type="application/vnd.android.package-archive",
+        filename=apk["apk_filename"],
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/v1/ping", dependencies=[Depends(verify_auth)])
@@ -593,8 +711,8 @@ async def kb_jobs_start(body: Dict[str, Any]):
         if scope not in ("yixue", "guji", "novels", "tcm_pdf", "av_transcript", "tianya_posts", "tianya_ebook", "tianya_pages", "pdf_books", "yiyao", "guyi", "pcb"):
             raise HTTPException(status_code=400, detail=f"Invalid scope: {scope}")
         cmd = [
-            str(Path.home() / "生图/ComfyUI/venv/bin/python"),
-            str(Path.home() / "知识库/kb_v2/build_v2_index.py"),
+            "~/生图/ComfyUI/venv/bin/python",
+            "~/知识库/kb_v2/build_v2_index.py",
             "--model", model, "--scopes", scope, "--batch-size", "8",
         ]
         name = f"向量化 {scope} ({model})"
@@ -602,8 +720,8 @@ async def kb_jobs_start(body: Dict[str, Any]):
         book = (body.get("book") or "中医诊断学").strip()
         max_p = int(body.get("max_pages") or 50)
         cmd = [
-            str(Path.home() / "agents-workspace/embed-venv/bin/python"),
-            str(Path.home() / "知识库/kb_v2/batch_docling_tcm.py"),
+            "~/agents-workspace/embed-venv/bin/python",
+            "~/知识库/kb_v2/batch_docling_tcm.py",
             "--book", book, "--max-pages-per-book", str(max_p),
         ]
         name = f"Docling OCR: {book} (上限 {max_p} 页)"
