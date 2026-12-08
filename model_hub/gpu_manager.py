@@ -168,25 +168,6 @@ def build_local_catalog(ext_root: Path) -> Dict[str, dict]:
             "description": "NoctQ V4 INT8 · 无审查电影质感写实旗舰 (sd.cpp 8步)",
         }
 
-    qwen_q5_diff = comfy_diff / "qwen-image-2.1-step90000-Q5_K_M.gguf"
-    if qwen_q5_diff.exists() and SD_CLI.exists():
-        omni_lora = comfy_lora / "chatrlabs-omni-lora-v0.1-bf16.safetensors"
-        q5_lora_tag = " <lora:chatrlabs-omni-turbo-8step-fp32:1.0>"
-        if omni_lora.exists():
-            q5_lora_tag += " <lora:chatrlabs-omni-lora-v0.1-bf16:0.8>"
-        cat["img/qwen21-q5-omni"] = {
-            "id": "img/qwen21-q5-omni",
-            "kind": "image",
-            "backend": "sd_cpp",
-            "diffusion": str(qwen_q5_diff),
-            "lora_dir": str(comfy_lora),
-            "lora_tag": q5_lora_tag,
-            "default_steps": 8,
-            "cfg": 1.0,
-            "heavy_vram": True,
-            "description": "Qwen-Image 2.1 Q5_K_M · Omni LoRA 增强版 (sd.cpp 8步)",
-        }
-
     # 3. ComfyUI Image Models
     for mid, info in COMFY_MODELS.items():
         cat[mid] = {
